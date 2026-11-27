@@ -69,6 +69,8 @@ final class SettingsModel: ObservableObject {
     @Published var sensitiveMode: Bool = false
     /// Recording input device, written to `STT_AUDIO_DEVICE`. Empty = automatic.
     @Published var audioInputDevice: String = ""
+    /// 1-based device channel to record (`STT_AUDIO_CHANNEL`). 0 = first two mixed.
+    @Published var audioInputChannel: Int = 0
     /// Keep Bluetooth headsets out of automatic input selection
     /// (`STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH`, shared with the shell backend).
     /// Recording from a headset drags it out of A2DP into the HFP profile, which
@@ -512,6 +514,7 @@ final class SettingsModel: ObservableObject {
         historyRetentionHours = env.value("STT_HISTORY_RETENTION_HOURS") ?? "\(appSettings.historyRetentionHours)"
         sensitiveMode = (env.value("STT_SENSITIVE_MODE") ?? (appSettings.sensitiveMode ? "1" : "0")) == "1"
         audioInputDevice = env.value("STT_AUDIO_DEVICE") ?? ""
+        audioInputChannel = Int(env.value("STT_AUDIO_CHANNEL") ?? "") ?? 0
         avoidBluetoothMic = (env.value("STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH") ?? "1") != "0"
         transcriptionSource = env.value("STT_SOURCE") ?? "server"
         localModel = env.value("STT_LOCAL_MODEL") ?? ""
@@ -599,6 +602,7 @@ final class SettingsModel: ObservableObject {
             "STT_POSTPROCESS_WARN_SECONDS": postprocessWarnSeconds,
             "STT_AUTO_RAW_FALLBACK": autoRawFallback ? "1" : "0",
             "STT_AUDIO_DEVICE": audioInputDevice,
+            "STT_AUDIO_CHANNEL": String(audioInputChannel),
             "STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH": avoidBluetoothMic ? "1" : "0",
         ].merging(privacyEnvValues(), uniquingKeysWith: { _, new in new })
     }
@@ -631,7 +635,7 @@ enum SettingsBundleCodec {
         "STT_TRANSCRIBE_TIMEOUT", "STT_PROMPT", "STT_VAD_FILTER", "STT_BEAM_SIZE", "STT_TEMPERATURE_FALLBACK",
         "STT_POSTPROCESS_ENABLED", "STT_POSTPROCESS_URL", "STT_POSTPROCESS_MODEL", "STT_POSTPROCESS_PROVIDER",
         "STT_POSTPROCESS_TIMEOUT", "STT_POSTPROCESS_WARN_SECONDS", "STT_AUTO_RAW_FALLBACK",
-        "STT_AUDIO_DEVICE", "STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH", "STT_HISTORY_ENABLED",
+        "STT_AUDIO_DEVICE", "STT_AUDIO_CHANNEL", "STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH", "STT_HISTORY_ENABLED",
         "STT_HISTORY_RETENTION_HOURS", "STT_SENSITIVE_MODE", "STT_PREWARM_ENABLED",
         "STT_KEEP_MODEL_WARM_SECONDS", "STT_MAX_RECORDING_SECONDS",
     ]

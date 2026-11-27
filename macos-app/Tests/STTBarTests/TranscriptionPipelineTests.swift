@@ -115,6 +115,14 @@ final class AudioRecorderTests: XCTestCase {
         XCTAssertTrue(AudioRecorder.isUsableInputFormat(sampleRate: 44_100, channelCount: 1))
     }
 
+    func testChannelSelectionClampsToTheDevice() {
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: 0, hardware: 4), 0)
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: 4, hardware: 4), 4)
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: 5, hardware: 4), 0)
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: 2, hardware: 1), 0)
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: -1, hardware: 18), 0)
+    }
+
     func testNoAudioInputErrorExplainsItself() {
         let message = AudioRecorderError.noAudioInput.localizedDescription
         XCTAssertFalse(message.isEmpty)

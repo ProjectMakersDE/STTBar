@@ -54,6 +54,13 @@ private struct ServerTab: View {
                 Text(L("Automatisch nutzt das Standard-Mikrofon. Wird nach Anwenden aktiv.",
                        "Automatic uses the default microphone. Takes effect after Apply."))
                     .font(.caption).foregroundStyle(.secondary)
+                Picker(L("Eingangskanal", "Input channel"), selection: $model.audioInputChannel) {
+                    Text(L("Kanal 1+2 gemischt", "Channels 1+2 mixed")).tag(0)
+                    ForEach(1...32, id: \.self) { Text(L("Kanal \($0)", "Channel \($0)")).tag($0) }
+                }
+                Text(L("Für Audio-Interfaces mit mehreren Eingängen: nimmt nur diesen Kanal auf. Gibt es den Kanal am Gerät nicht, gilt „1+2 gemischt“. Wird nach Anwenden aktiv.",
+                       "For multi-input audio interfaces: records only this channel. If the device has no such channel, “1+2 mixed” is used. Takes effect after Apply."))
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle(L("Bluetooth-Mikrofone vermeiden", "Avoid Bluetooth microphones"),
                        isOn: $model.avoidBluetoothMic)
                 Text(L("Aufnahmen über AirPods & Co. schalten das Headset in den Konversationsmodus: Musik wird dumpf und die Lautstärke springt. Bei „Automatisch“ weicht STTBar dann auf das eingebaute Mikrofon aus. Ein bewusst gewähltes Bluetooth-Mikrofon wird trotzdem benutzt.",

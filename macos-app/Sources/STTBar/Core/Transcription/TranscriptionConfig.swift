@@ -26,6 +26,8 @@ struct TranscriptionConfig {
     /// reads these two, so they default to the safe automatic behavior for the
     /// transcription-only call sites.
     var audioInputDevice: String = ""
+    /// 1-based channel of the input device; 0 = first two channels mixed.
+    var audioInputChannel: Int = 0
     /// Keep Bluetooth headsets out of automatic input selection so they stay in
     /// high-quality playback mode while dictating.
     var avoidBluetoothMic: Bool = true
@@ -91,6 +93,7 @@ struct TranscriptionConfig {
             source: model.transcriptionSource,
             localModel: model.localModel,
             audioInputDevice: model.audioInputDevice,
+            audioInputChannel: model.audioInputChannel,
             avoidBluetoothMic: model.avoidBluetoothMic,
             whisperPrompt: model.whisperPrompt,
             vadFilter: model.vadFilter,

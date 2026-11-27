@@ -17,7 +17,11 @@ enum AudioRecorderError: LocalizedError {
 /// released only after it stops. The audio thread must never race the main
 /// thread over these references, so ownership is handed over wholesale.
 final class CaptureSink {
-    let deviceFormat: AVAudioFormat
+    let sampleRate: Double
+    let channelCount: Int
+    /// 1-based device channel to record, or 0 for the first two mixed to mono.
+    let channel: Int
+    let monoFormat: AVAudioFormat
     let targetFormat: AVAudioFormat
     let converter: AVAudioConverter
     let file: AVAudioFile
@@ -30,18 +34,27 @@ final class CaptureSink {
     private(set) var callbacks = 0
     private(set) var dropped = 0
 
-    init?(deviceFormat: AVAudioFormat, targetFormat: AVAudioFormat, file: AVAudioFile, maxFrames: Int) {
-        guard let converter = AVAudioConverter(from: deviceFormat, to: targetFormat) else { return nil }
-        self.deviceFormat = deviceFormat
+    /// The device side is raw interleaved float32 with any channel count:
+    /// `AVAudioFormat` refuses more than two channels without a layout, so the
+    /// chosen channel is picked out by hand and only a mono format reaches it.
+    init?(sampleRate: Double, channelCount: Int, channel: Int, targetFormat: AVAudioFormat,
+          file: AVAudioFile, maxFrames: Int) {
+        guard channelCount > 0,
+              let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
+              let converter = AVAudioConverter(from: mono, to: targetFormat) else { return nil }
+        self.sampleRate = sampleRate
+        self.channelCount = channelCount
+        self.channel = AudioRecorder.effectiveChannel(requested: channel, hardware: channelCount)
+        self.monoFormat = mono
         self.targetFormat = targetFormat
         self.converter = converter
         self.file = file
         self.capacityFrames = maxFrames
-        self.bytesPerFrame = Int(deviceFormat.streamDescription.pointee.mBytesPerFrame)
+        self.bytesPerFrame = channelCount * MemoryLayout<Float>.size
         self.storage = UnsafeMutableRawPointer.allocate(byteCount: maxFrames * bytesPerFrame,
                                                        alignment: MemoryLayout<Float>.alignment)
         self.list = AudioBufferList.allocate(maximumBuffers: 1)
-        list[0] = AudioBuffer(mNumberChannels: deviceFormat.channelCount,
+        list[0] = AudioBuffer(mNumberChannels: UInt32(channelCount),
                               mDataByteSize: UInt32(maxFrames * bytesPerFrame),
                               mData: storage)
     }
@@ -66,10 +79,23 @@ final class CaptureSink {
         guard accepts(frames: frames) else { noteDropped(); return }
         list[0].mDataByteSize = UInt32(Int(frames) * bytesPerFrame)
         guard AudioUnitRender(unit, flags, timestamp, 1, frames, list.unsafeMutablePointer) == noErr,
-              let input = AVAudioPCMBuffer(pcmFormat: deviceFormat, bufferListNoCopy: list.unsafeMutablePointer)
+              let input = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: frames),
+              let mono = input.floatChannelData?[0]
         else { noteDropped(); return }
+        input.frameLength = frames
+        let samples = storage.assumingMemoryBound(to: Float.self)
+        let stride = channelCount
+        let count = Int(frames)
+        if channel > 0 {
+            let offset = channel - 1
+            for i in 0..<count { mono[i] = samples[i * stride + offset] }
+        } else if stride > 1 {
+            for i in 0..<count { mono[i] = (samples[i * stride] + samples[i * stride + 1]) * 0.5 }
+        } else {
+            for i in 0..<count { mono[i] = samples[i] }
+        }
 
-        let ratio = targetFormat.sampleRate / deviceFormat.sampleRate
+        let ratio = targetFormat.sampleRate / sampleRate
         let capacity = AVAudioFrameCount(Double(input.frameLength) * ratio + 16)
         guard let out = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else {
             noteDropped(); return
@@ -101,7 +127,7 @@ final class CaptureSink {
 /// `sox` did in the shell backend, back when the problem did not exist.
 protocol AudioRecording: AnyObject {
     var isRecording: Bool { get }
-    func start(outputURL: URL, input: AudioInputResolution) throws
+    func start(outputURL: URL, input: AudioInputResolution, channel: Int) throws
     func stop() -> URL?
     func cancel()
 }
@@ -127,6 +153,12 @@ final class AudioRecorder: AudioRecording {
     /// (sleep/wake, dock or display connects).
     static func isUsableInputFormat(sampleRate: Double, channelCount: AVAudioChannelCount) -> Bool {
         sampleRate > 0 && channelCount > 0
+    }
+
+    /// The channel actually recorded: the requested 1-based one when the device
+    /// has it, else 0 (first two channels mixed to mono).
+    static func effectiveChannel(requested: Int, hardware: Int) -> Int {
+        (1...max(hardware, 1)).contains(requested) ? requested : 0
     }
 
     // MARK: Unit setup
@@ -183,7 +215,7 @@ final class AudioRecorder: AudioRecording {
 
     // MARK: Recording
 
-    func start(outputURL: URL, input: AudioInputResolution = .systemDefault) throws {
+    func start(outputURL: URL, input: AudioInputResolution = .systemDefault, channel: Int = 0) throws {
         self.outputURL = outputURL
         try? FileManager.default.removeItem(at: outputURL)
 
@@ -202,18 +234,19 @@ final class AudioRecorder: AudioRecording {
             throw AudioRecorderError.noAudioInput
         }
 
-        // Take the samples as interleaved float at the device's own rate and let
-        // AVAudioConverter do the rate and channel reduction, exactly as before.
-        guard let deviceFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                               sampleRate: hardware.mSampleRate,
-                                               channels: hardware.mChannelsPerFrame,
-                                               interleaved: true),
-              let targetFormat = AVAudioFormat(settings: Self.targetSettings)
-        else {
+        // Take every device channel as interleaved float at the device's own
+        // rate; the sink picks the wanted channel and the converter resamples.
+        guard let targetFormat = AVAudioFormat(settings: Self.targetSettings) else {
             AudioComponentInstanceDispose(unit)
             throw AudioRecorderError.engineStart("invalid capture format")
         }
-        var clientFormat = deviceFormat.streamDescription.pointee
+        let channels = hardware.mChannelsPerFrame
+        var clientFormat = AudioStreamBasicDescription(
+            mSampleRate: hardware.mSampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: channels * 4, mFramesPerPacket: 1, mBytesPerFrame: channels * 4,
+            mChannelsPerFrame: channels, mBitsPerChannel: 32, mReserved: 0)
         guard AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1,
                                    &clientFormat,
                                    UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
@@ -229,7 +262,8 @@ final class AudioRecorder: AudioRecording {
             AudioComponentInstanceDispose(unit)
             throw error
         }
-        guard let sink = CaptureSink(deviceFormat: deviceFormat, targetFormat: targetFormat,
+        guard let sink = CaptureSink(sampleRate: hardware.mSampleRate, channelCount: Int(channels),
+                                     channel: channel, targetFormat: targetFormat,
                                      file: file,
                                      maxFrames: Self.captureCapacity(reported: Self.maximumFrames(unit))) else {
             AudioComponentInstanceDispose(unit)
