@@ -147,6 +147,15 @@ private struct ServerTab: View {
                 TextField(L("LLM-URL", "LLM URL"), text: $model.lmStudioURL)
                 SecureField(L("API-Key (optional)", "API key (optional)"), text: $model.llmAPIKey)
                 TextField(L("LLM-Modell", "LLM model"), text: $model.llmModel)
+                if LLMClient.isOpenRouter(model.lmStudioURL) {
+                    TextField(L("OpenRouter-Provider (Reihenfolge)", "OpenRouter providers (order)"),
+                              text: $model.llmProviderOrder, prompt: Text("relace/fp4, deepinfra/fp8"))
+                    Toggle(L("Fallback auf andere Provider", "Fall back to other providers"),
+                           isOn: $model.llmProviderFallbacks)
+                    Text(L("Kommagetrennte Provider-Slugs, in dieser Reihenfolge versucht. Leer lässt OpenRouter wählen. Ohne Fallback schlägt der Aufruf fehl, wenn kein gelisteter Provider antwortet.",
+                           "Comma-separated provider slugs, tried in this order. Empty lets OpenRouter choose. Without fallback the call fails when none of the listed providers answers."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     Text(L("Lokal zum Beispiel LM Studio oder Ollama, gehostet zum Beispiel OpenRouter. Der Key liegt im Schlüsselbund und geht nur an den Server dieser URL.",
                            "Local, for example LM Studio or Ollama; hosted, for example OpenRouter. The key stays in the keychain and only goes to the server of this URL."))

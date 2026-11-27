@@ -29,14 +29,32 @@ struct LLMClient: TranscriptCleaning {
         return path.hasSuffix("/chat/completions") ? "openai" : nil
     }
 
-    static func body(provider: String, model: String, prompt: String, transcript: String, temperature: Double, reasoning: String) -> Data {
-        let obj: [String: Any]
+    /// OpenRouter routing preferences are only understood by OpenRouter itself.
+    static func isOpenRouter(_ urlString: String) -> Bool {
+        guard let host = URL(string: urlString)?.host?.lowercased() else { return false }
+        return host == "openrouter.ai" || host.hasSuffix(".openrouter.ai")
+    }
+
+    /// "relace/fp4, deepinfra" -> ["relace/fp4", "deepinfra"], blanks dropped.
+    static func parseProviderOrder(_ raw: String) -> [String] {
+        raw.split(whereSeparator: { $0 == "," || $0 == "\n" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    static func body(provider: String, model: String, prompt: String, transcript: String, temperature: Double, reasoning: String,
+                     providerOrder: [String] = [], allowFallbacks: Bool = true) -> Data {
+        var obj: [String: Any]
         if provider == "openai" {
             obj = ["model": model,
                    "messages": [["role": "system", "content": prompt],
                                 ["role": "user", "content": transcript]],
                    "stream": false,
                    "temperature": temperature]
+            if !providerOrder.isEmpty {
+                // Tried in this order; with fallbacks off, no other provider is used.
+                obj["provider"] = ["order": providerOrder, "allow_fallbacks": allowFallbacks] as [String: Any]
+            }
         } else {
             obj = ["model": model,
                    "input": prompt + "\n\n" + transcript,
@@ -77,7 +95,9 @@ struct LLMClient: TranscriptCleaning {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         ApiKeyStore.authorize(&req, key: config.llmAPIKey)
         req.httpBody = body(provider: config.provider, model: config.llmModel, prompt: prompt,
-                            transcript: transcript, temperature: config.temperature, reasoning: config.reasoning)
+                            transcript: transcript, temperature: config.temperature, reasoning: config.reasoning,
+                            providerOrder: Self.isOpenRouter(config.lmStudioURL) ? Self.parseProviderOrder(config.llmProviderOrder) : [],
+                            allowFallbacks: config.llmProviderFallbacks)
         return req
     }
 

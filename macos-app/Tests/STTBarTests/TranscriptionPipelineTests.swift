@@ -73,6 +73,40 @@ final class LLMClientTests: XCTestCase {
         XCTAssertEqual(obj["stream"] as? Bool, false)
     }
 
+    func testOpenRouterProviderOrderIsSentOnlyWhenSet() {
+        let plain = try! JSONSerialization.jsonObject(with: LLMClient.body(
+            provider: "openai", model: "m", prompt: "S", transcript: "U", temperature: 0, reasoning: "off")) as! [String: Any]
+        XCTAssertNil(plain["provider"])
+
+        let routed = try! JSONSerialization.jsonObject(with: LLMClient.body(
+            provider: "openai", model: "m", prompt: "S", transcript: "U", temperature: 0, reasoning: "off",
+            providerOrder: ["relace/fp4", "deepinfra"], allowFallbacks: false)) as! [String: Any]
+        let routing = routed["provider"] as! [String: Any]
+        XCTAssertEqual(routing["order"] as? [String], ["relace/fp4", "deepinfra"])
+        XCTAssertEqual(routing["allow_fallbacks"] as? Bool, false)
+    }
+
+    func testProviderOrderParsingAndHostCheck() {
+        XCTAssertEqual(LLMClient.parseProviderOrder(" relace/fp4 ,, deepinfra\n"), ["relace/fp4", "deepinfra"])
+        XCTAssertTrue(LLMClient.isOpenRouter(LLMClient.openRouterURL))
+        XCTAssertFalse(LLMClient.isOpenRouter("http://localhost:1234/v1/chat/completions"))
+        XCTAssertFalse(LLMClient.isOpenRouter("https://evil.example/openrouter.ai"))
+    }
+
+    func testRequestToOtherHostNeverCarriesProviderRouting() throws {
+        var config = makeConfig()
+        config.provider = "openai"
+        config.lmStudioURL = "http://localhost:1234/v1/chat/completions"
+        config.llmProviderOrder = "relace/fp4"
+        let req = try XCTUnwrap(LLMClient.makeRequest(transcript: "t", config: config, translateTo: nil))
+        let obj = try JSONSerialization.jsonObject(with: try XCTUnwrap(req.httpBody)) as! [String: Any]
+        XCTAssertNil(obj["provider"])
+        config.lmStudioURL = LLMClient.openRouterURL
+        let routed = try XCTUnwrap(LLMClient.makeRequest(transcript: "t", config: config, translateTo: nil))
+        let routedObj = try JSONSerialization.jsonObject(with: try XCTUnwrap(routed.httpBody)) as! [String: Any]
+        XCTAssertNotNil(routedObj["provider"])
+    }
+
     func testLMStudioBodyUsesInputField() {
         let data = LLMClient.body(provider: "lmstudio", model: "m", prompt: "SYS", transcript: "USR", temperature: 0, reasoning: "off")
         let obj = try! JSONSerialization.jsonObject(with: data) as! [String: Any]

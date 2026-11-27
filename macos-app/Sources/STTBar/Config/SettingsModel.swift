@@ -57,6 +57,10 @@ final class SettingsModel: ObservableObject {
     /// Optional bearer key for the LLM endpoint, e.g. OpenRouter.
     @Published var llmAPIKey: String = ""
     @Published var llmModel: String = ""
+    /// OpenRouter provider slugs, comma separated, tried in order. Empty = OpenRouter chooses.
+    @Published var llmProviderOrder: String = ""
+    /// Allow other OpenRouter providers when the listed ones fail.
+    @Published var llmProviderFallbacks: Bool = true
     @Published var provider: String = "lmstudio"
     @Published var postprocessTimeout: String = "60"
     @Published var postprocessWarnSeconds: String = "20"
@@ -504,6 +508,8 @@ final class SettingsModel: ObservableObject {
         lmStudioURL = env.value("STT_POSTPROCESS_URL") ?? "http://localhost:1234/api/v1/chat"
         llmModel = env.value("STT_POSTPROCESS_MODEL") ?? "qwen/qwen3.5-9b"
         provider = env.value("STT_POSTPROCESS_PROVIDER") ?? "lmstudio"
+        llmProviderOrder = env.value("STT_POSTPROCESS_PROVIDER_ORDER") ?? ""
+        llmProviderFallbacks = (env.value("STT_POSTPROCESS_PROVIDER_FALLBACKS") ?? "1") != "0"
         postprocessTimeout = env.value("STT_POSTPROCESS_TIMEOUT") ?? "60"
         postprocessWarnSeconds = env.value("STT_POSTPROCESS_WARN_SECONDS") ?? "20"
         autoRawFallback = (env.value("STT_AUTO_RAW_FALLBACK") ?? "1") != "0"
@@ -598,6 +604,8 @@ final class SettingsModel: ObservableObject {
             "STT_POSTPROCESS_URL": lmStudioURL,
             "STT_POSTPROCESS_MODEL": llmModel,
             "STT_POSTPROCESS_PROVIDER": provider,
+            "STT_POSTPROCESS_PROVIDER_ORDER": llmProviderOrder,
+            "STT_POSTPROCESS_PROVIDER_FALLBACKS": llmProviderFallbacks ? "1" : "0",
             "STT_POSTPROCESS_TIMEOUT": postprocessTimeout,
             "STT_POSTPROCESS_WARN_SECONDS": postprocessWarnSeconds,
             "STT_AUTO_RAW_FALLBACK": autoRawFallback ? "1" : "0",
@@ -635,7 +643,7 @@ enum SettingsBundleCodec {
         "STT_TRANSCRIBE_TIMEOUT", "STT_PROMPT", "STT_VAD_FILTER", "STT_BEAM_SIZE", "STT_TEMPERATURE_FALLBACK",
         "STT_POSTPROCESS_ENABLED", "STT_POSTPROCESS_URL", "STT_POSTPROCESS_MODEL", "STT_POSTPROCESS_PROVIDER",
         "STT_POSTPROCESS_TIMEOUT", "STT_POSTPROCESS_WARN_SECONDS", "STT_AUTO_RAW_FALLBACK",
-        "STT_AUDIO_DEVICE", "STT_AUDIO_CHANNEL", "STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH", "STT_HISTORY_ENABLED",
+        "STT_AUDIO_DEVICE", "STT_AUDIO_CHANNEL", "STT_POSTPROCESS_PROVIDER_ORDER", "STT_POSTPROCESS_PROVIDER_FALLBACKS", "STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH", "STT_HISTORY_ENABLED",
         "STT_HISTORY_RETENTION_HOURS", "STT_SENSITIVE_MODE", "STT_PREWARM_ENABLED",
         "STT_KEEP_MODEL_WARM_SECONDS", "STT_MAX_RECORDING_SECONDS",
     ]
