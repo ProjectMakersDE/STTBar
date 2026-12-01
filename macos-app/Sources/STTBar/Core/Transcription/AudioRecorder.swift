@@ -1,6 +1,8 @@
 import AVFoundation
+import AppKit
 import AudioToolbox
 import CoreAudio
+import os
 
 enum AudioRecorderError: LocalizedError {
     case engineStart(String)
@@ -33,6 +35,12 @@ final class CaptureSink {
     /// has stopped — by then the callback has returned for good.
     private(set) var callbacks = 0
     private(set) var dropped = 0
+    let attachedAt = DispatchTime.now()
+    /// When the first non-silent sample arrived. A Bluetooth headset delivers
+    /// pure digital silence for ~2 s while it switches to the headset profile.
+    private(set) var firstSignalAt: DispatchTime?
+    /// Called once, on the audio thread, when the first real signal arrives.
+    var onFirstSignal: (() -> Void)?
 
     /// The device side is raw interleaved float32 with any channel count:
     /// `AVAudioFormat` refuses more than two channels without a layout, so the
@@ -94,6 +102,14 @@ final class CaptureSink {
         } else {
             for i in 0..<count { mono[i] = samples[i] }
         }
+        if firstSignalAt == nil {
+            var peak: Float = 0
+            for i in 0..<count { peak = max(peak, abs(mono[i])) }
+            if peak > 0.0005 {
+                firstSignalAt = DispatchTime.now()
+                onFirstSignal?()
+            }
+        }
 
         let ratio = targetFormat.sampleRate / sampleRate
         let capacity = AVAudioFrameCount(Double(input.frameLength) * ratio + 16)
@@ -114,6 +130,47 @@ final class CaptureSink {
     }
 }
 
+/// Owns the audio callback's view of the current recording. The input unit can
+/// keep running between recordings (see `AudioRecorder` warm mode), so the sink
+/// is swapped in and out while the callback runs. The lock is held for the whole
+/// render, which makes `detach()` a guarantee that the callback has finished
+/// with the sink — and with its WAV file — before the caller releases it.
+final class InputTap {
+    var unit: AudioUnit?
+    private let lock: UnsafeMutablePointer<os_unfair_lock> = {
+        let p = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
+        p.initialize(to: os_unfair_lock())
+        return p
+    }()
+    private var sink: CaptureSink?
+    private var lastCallbackNs: UInt64 = 0
+
+    deinit { lock.deallocate() }
+
+    func attach(_ newSink: CaptureSink) {
+        os_unfair_lock_lock(lock); sink = newSink; os_unfair_lock_unlock(lock)
+    }
+
+    func detach() -> CaptureSink? {
+        os_unfair_lock_lock(lock); defer { os_unfair_lock_unlock(lock) }
+        let old = sink; sink = nil; return old
+    }
+
+    func handle(flags: UnsafeMutablePointer<AudioUnitRenderActionFlags>,
+                timestamp: UnsafePointer<AudioTimeStamp>, frames: UInt32) {
+        os_unfair_lock_lock(lock); defer { os_unfair_lock_unlock(lock) }
+        lastCallbackNs = DispatchTime.now().uptimeNanoseconds
+        if let unit, let sink { sink.render(unit: unit, flags: flags, timestamp: timestamp, frames: frames) }
+    }
+
+    /// Whether the unit delivered a callback in the last `seconds`.
+    func isLive(within seconds: Double) -> Bool {
+        os_unfair_lock_lock(lock); defer { os_unfair_lock_unlock(lock) }
+        guard lastCallbackNs > 0 else { return false }
+        return Double(DispatchTime.now().uptimeNanoseconds - lastCallbackNs) / 1e9 < seconds
+    }
+}
+
 /// Records microphone audio as a 16 kHz mono 16-bit WAV (replaces stt-record.sh).
 /// Writes to `outputURL` so the HUD AudioLevelReader can tail the same file.
 ///
@@ -127,7 +184,7 @@ final class CaptureSink {
 /// `sox` did in the shell backend, back when the problem did not exist.
 protocol AudioRecording: AnyObject {
     var isRecording: Bool { get }
-    func start(outputURL: URL, input: AudioInputResolution, channel: Int) throws
+    func start(outputURL: URL, input: AudioInputResolution, channel: Int, warmSeconds: Int) throws
     func stop() -> URL?
     func cancel()
 }
@@ -144,7 +201,12 @@ final class AudioRecorder: AudioRecording {
     ]
 
     private var unit: AudioUnit?
-    private var sink: CaptureSink?
+    private var tap: InputTap?
+    private var hardware: AudioStreamBasicDescription?
+    private var boundDevice: AudioDeviceID?
+    private var boundChannel = 0
+    private var warmSeconds = 0
+    private var idleClose: DispatchWorkItem?
     private(set) var isRecording = false
     private var outputURL: URL?
 
@@ -215,14 +277,45 @@ final class AudioRecorder: AudioRecording {
 
     // MARK: Recording
 
-    func start(outputURL: URL, input: AudioInputResolution = .systemDefault, channel: Int = 0) throws {
+    func start(outputURL: URL, input: AudioInputResolution = .systemDefault, channel: Int = 0,
+               warmSeconds: Int = 0) throws {
         self.outputURL = outputURL
+        self.warmSeconds = warmSeconds
         try? FileManager.default.removeItem(at: outputURL)
+        idleClose?.cancel()
+        idleClose = nil
+
+        // An input-only HAL unit that is never bound attaches to the default
+        // *output* device. With AirPods as the output that is the headphone side:
+        // 0 Hz, 0 channels, and the recording fails. "System default" therefore
+        // has to be bound explicitly to the default *input* device.
+        let target: AudioDeviceID?
+        switch input {
+        case .device(let id): target = id
+        case .systemDefault: target = AudioDevices.defaultInput()?.id
+        }
+
+        // A Bluetooth microphone needs ~2 s before real audio arrives. When the
+        // unit from the last dictation is still open on the same device the
+        // recording starts instantly.
+        if let unit, let tap, let hardware, let target, boundDevice == target, boundChannel == channel,
+           tap.isLive(within: 1), Self.hardwareFormat(unit)?.mSampleRate == hardware.mSampleRate {
+            do {
+                try attachSink(unit: unit, tap: tap, hardware: hardware, channel: channel, cold: false)
+            } catch {
+                closeUnit()
+                throw error
+            }
+            isRecording = true
+            AppLogger.log("record_warm device=\(target)")
+            return
+        }
+        closeUnit()
 
         guard let unit = Self.makeInputUnit() else {
             throw AudioRecorderError.engineStart("no HAL input unit")
         }
-        if case .device(let deviceID) = input, !Self.bind(unit, to: deviceID) {
+        if let deviceID = target, !Self.bind(unit, to: deviceID) {
             AppLogger.log("audio_input_bind_failed device=\(deviceID)")
         }
 
@@ -236,10 +329,6 @@ final class AudioRecorder: AudioRecording {
 
         // Take every device channel as interleaved float at the device's own
         // rate; the sink picks the wanted channel and the converter resamples.
-        guard let targetFormat = AVAudioFormat(settings: Self.targetSettings) else {
-            AudioComponentInstanceDispose(unit)
-            throw AudioRecorderError.engineStart("invalid capture format")
-        }
         let channels = hardware.mChannelsPerFrame
         var clientFormat = AudioStreamBasicDescription(
             mSampleRate: hardware.mSampleRate,
@@ -254,68 +343,84 @@ final class AudioRecorder: AudioRecording {
             throw AudioRecorderError.engineStart("device rejected the capture format")
         }
 
-        let file: AVAudioFile
-        do {
-            file = try AVAudioFile(forWriting: outputURL, settings: Self.targetSettings,
-                                   commonFormat: .pcmFormatInt16, interleaved: true)
-        } catch {
-            AudioComponentInstanceDispose(unit)
-            throw error
-        }
-        guard let sink = CaptureSink(sampleRate: hardware.mSampleRate, channelCount: Int(channels),
-                                     channel: channel, targetFormat: targetFormat,
-                                     file: file,
-                                     maxFrames: Self.captureCapacity(reported: Self.maximumFrames(unit))) else {
-            AudioComponentInstanceDispose(unit)
-            throw AudioRecorderError.engineStart("no converter for input format")
-        }
-
+        let tap = InputTap()
+        tap.unit = unit
         var callback = AURenderCallbackStruct(
             inputProc: { refCon, flags, timestamp, _, frames, _ -> OSStatus in
-                let recorder = Unmanaged<AudioRecorder>.fromOpaque(refCon).takeUnretainedValue()
-                if let unit = recorder.unit, let sink = recorder.sink {
-                    sink.render(unit: unit, flags: flags, timestamp: timestamp, frames: frames)
-                }
+                Unmanaged<InputTap>.fromOpaque(refCon).takeUnretainedValue()
+                    .handle(flags: flags, timestamp: timestamp, frames: frames)
                 return noErr
             },
-            inputProcRefCon: Unmanaged.passUnretained(self).toOpaque())
+            inputProcRefCon: Unmanaged.passUnretained(tap).toOpaque())
         AudioUnitSetProperty(unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0,
                              &callback, UInt32(MemoryLayout<AURenderCallbackStruct>.size))
 
-        // Publish before starting: the callback fires as soon as the unit runs.
         self.unit = unit
-        self.sink = sink
+        self.tap = tap
+        self.hardware = hardware
+        self.boundDevice = target
+        self.boundChannel = channel
 
         let initStatus = AudioUnitInitialize(unit)
         guard initStatus == noErr else {
-            teardown()
+            closeUnit()
             throw AudioRecorderError.engineStart("initialize failed (\(initStatus))")
+        }
+        // The sink goes in before the unit starts: the callback fires at once.
+        do {
+            try attachSink(unit: unit, tap: tap, hardware: hardware, channel: channel, cold: true)
+        } catch {
+            closeUnit()
+            throw error
         }
         let startStatus = AudioOutputUnitStart(unit)
         guard startStatus == noErr else {
-            AudioUnitUninitialize(unit)
-            teardown()
+            _ = tap.detach()
+            closeUnit()
             throw AudioRecorderError.engineStart("start failed (\(startStatus))")
         }
         isRecording = true
+        // A Bluetooth headset renegotiates its rate when the microphone starts.
+        // Name both rates so a sped-up or slowed recording can be traced.
+        if let after = Self.hardwareFormat(unit), after.mSampleRate != hardware.mSampleRate {
+            AppLogger.log("audio_input_rate_changed from=\(hardware.mSampleRate) to=\(after.mSampleRate)")
+        }
+    }
+
+    /// Opens this recording's WAV and hands a fresh sink to the running callback.
+    private func attachSink(unit: AudioUnit, tap: InputTap, hardware: AudioStreamBasicDescription,
+                            channel: Int, cold: Bool) throws {
+        guard let outputURL, let targetFormat = AVAudioFormat(settings: Self.targetSettings) else {
+            throw AudioRecorderError.engineStart("invalid capture format")
+        }
+        let file = try AVAudioFile(forWriting: outputURL, settings: Self.targetSettings,
+                                   commonFormat: .pcmFormatInt16, interleaved: true)
+        guard let sink = CaptureSink(sampleRate: hardware.mSampleRate, channelCount: Int(hardware.mChannelsPerFrame),
+                                     channel: channel, targetFormat: targetFormat, file: file,
+                                     maxFrames: Self.captureCapacity(reported: Self.maximumFrames(unit))) else {
+            throw AudioRecorderError.engineStart("no converter for input format")
+        }
+        // A cold Bluetooth start has no audio for about two seconds. A short
+        // tone marks the moment real audio arrives, so nobody talks into the gap.
+        if cold, let device = boundDevice, AudioDevices.isBluetooth(device) {
+            sink.onFirstSignal = { DispatchQueue.main.async { NSSound(named: "Tink")?.play() } }
+        }
+        tap.attach(sink)
     }
 
     @discardableResult
     func stop() -> URL? {
-        guard isRecording, let unit else { return nil }
-        // Stopping first guarantees the callback has returned before the sink —
-        // and with it the WAV file — is released.
-        AudioOutputUnitStop(unit)
-        AudioUnitUninitialize(unit)
+        guard isRecording, let tap else { return nil }
         isRecording = false
-        // Safe to read now: the unit is stopped, so the audio thread is done
-        // with the sink. A non-zero drop count means the WAV has holes in it.
-        if let sink {
-            AppLogger.log("capture_stats callbacks=\(sink.callbacks) dropped=\(sink.dropped)")
-        }
-        teardown()          // releasing the AVAudioFile flushes + finalizes the header
+        // `detach` returns only once the callback is done with the sink. A
+        // non-zero drop count means the WAV has holes in it.
+        if let sink = tap.detach() {
+            let leadMs = sink.firstSignalAt.map { Int(($0.uptimeNanoseconds - sink.attachedAt.uptimeNanoseconds) / 1_000_000) }
+            AppLogger.log("capture_stats callbacks=\(sink.callbacks) dropped=\(sink.dropped) firstSignalMs=\(leadMs.map(String.init) ?? "none")")
+        }                   // releasing the AVAudioFile flushes + finalizes the header
         let finishedURL = outputURL
         outputURL = nil
+        keepWarmOrClose()
         return finishedURL
     }
 
@@ -326,9 +431,35 @@ final class AudioRecorder: AudioRecording {
         if let url = cancelledURL { try? FileManager.default.removeItem(at: url) }
     }
 
-    private func teardown() {
-        if let unit { AudioComponentInstanceDispose(unit) }
+    /// A Bluetooth input stays open for `warmSeconds` after a recording, so the
+    /// next one starts instantly. The price: the headset stays in the headset
+    /// profile meanwhile. Every other input is closed at once.
+    private func keepWarmOrClose() {
+        guard warmSeconds > 0, let device = boundDevice, AudioDevices.isBluetooth(device) else {
+            closeUnit()
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.isRecording else { return }
+            self.closeUnit()
+            AppLogger.log("record_warm_closed")
+        }
+        idleClose = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(warmSeconds), execute: work)
+    }
+
+    private func closeUnit() {
+        idleClose?.cancel()
+        idleClose = nil
+        if let unit {
+            AudioOutputUnitStop(unit)
+            AudioUnitUninitialize(unit)
+            AudioComponentInstanceDispose(unit)
+        }
+        tap?.unit = nil
         unit = nil
-        sink = nil
+        tap = nil
+        hardware = nil
+        boundDevice = nil
     }
 }

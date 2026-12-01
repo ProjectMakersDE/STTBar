@@ -28,6 +28,8 @@ struct TranscriptionConfig {
     var audioInputDevice: String = ""
     /// 1-based channel of the input device; 0 = first two channels mixed.
     var audioInputChannel: Int = 0
+    /// Seconds a Bluetooth microphone stays open after a recording; 0 = close at once.
+    var bluetoothWarmSeconds: Int = 0
     /// Keep Bluetooth headsets out of automatic input selection so they stay in
     /// high-quality playback mode while dictating.
     var avoidBluetoothMic: Bool = true
@@ -98,6 +100,7 @@ struct TranscriptionConfig {
             localModel: model.localModel,
             audioInputDevice: model.audioInputDevice,
             audioInputChannel: model.audioInputChannel,
+            bluetoothWarmSeconds: model.bluetoothWarmSeconds,
             avoidBluetoothMic: model.avoidBluetoothMic,
             whisperPrompt: model.whisperPrompt,
             vadFilter: model.vadFilter,

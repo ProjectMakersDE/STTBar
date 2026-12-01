@@ -31,6 +31,7 @@ private struct ServerTab: View {
     @ObservedObject private var localStatus = LocalModelStatus.shared
     @State private var autostart = LoginItem.isEnabled
     @State private var audioDevices: [String] = []
+    @State private var stopObservingDevices: (() -> Void)?
 
     var body: some View {
         Form {
@@ -65,6 +66,15 @@ private struct ServerTab: View {
                        isOn: $model.avoidBluetoothMic)
                 Text(L("Aufnahmen über AirPods & Co. schalten das Headset in den Konversationsmodus: Musik wird dumpf und die Lautstärke springt. Bei „Automatisch“ weicht STTBar dann auf das eingebaute Mikrofon aus. Ein bewusst gewähltes Bluetooth-Mikrofon wird trotzdem benutzt.",
                        "Recording through AirPods & co. switches the headset into conversation mode: music turns dull and the volume jumps. On “Automatic” STTBar falls back to the built-in microphone instead. A Bluetooth microphone you pick yourself is still used."))
+                    .font(.caption).foregroundStyle(.secondary)
+                Picker(L("Bluetooth-Mikro bereithalten", "Keep Bluetooth mic ready"), selection: $model.bluetoothWarmSeconds) {
+                    Text(L("Aus", "Off")).tag(0)
+                    Text(L("30 Sekunden", "30 seconds")).tag(30)
+                    Text(L("2 Minuten", "2 minutes")).tag(120)
+                    Text(L("10 Minuten", "10 minutes")).tag(600)
+                }
+                Text(L("AirPods brauchen etwa 2 Sekunden, bis sie nach dem Start Audio liefern. Mit Bereithalten bleibt das Mikrofon nach einem Diktat so lange offen und die nächste Aufnahme startet sofort. Währenddessen bleiben die AirPods im Headset-Modus. Beim ersten Start ertönt ein kurzer Ton, sobald Audio ankommt.",
+                       "AirPods need about 2 seconds after the start before they deliver audio. With keep-ready the microphone stays open for this long after a dictation and the next recording starts instantly. The AirPods stay in headset mode meanwhile. On a cold start a short tone sounds once audio arrives."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if model.transcriptionSource != TranscriptionSource.local.rawValue {
@@ -184,7 +194,12 @@ private struct ServerTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { audioDevices = AudioInputDevices.available() }
+        .onAppear {
+            audioDevices = AudioInputDevices.available()
+            stopObservingDevices?()
+            stopObservingDevices = AudioDevices.observeDeviceList { audioDevices = AudioInputDevices.available() }
+        }
+        .onDisappear { stopObservingDevices?(); stopObservingDevices = nil }
     }
 
     /// Display label for an audio-device env value in the picker.

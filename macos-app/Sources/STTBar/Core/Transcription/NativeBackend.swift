@@ -83,7 +83,8 @@ final class NativeBackend: TranscriptionBackend {
             let (input, inputLabel) = resolveInput(config)
             let resolveMs = Int(Date().timeIntervalSince(resolveStart) * 1000)
             let engineStart = Date()
-            try recorder.start(outputURL: run.audioURL, input: input, channel: config.audioInputChannel)
+            try recorder.start(outputURL: run.audioURL, input: input, channel: config.audioInputChannel,
+                                warmSeconds: config.bluetoothWarmSeconds)
             log("record_start resolveMs=\(resolveMs) engineMs=\(Int(Date().timeIntervalSince(engineStart) * 1000)) \(inputLabel)")
         } catch {
             recorder.cancel()

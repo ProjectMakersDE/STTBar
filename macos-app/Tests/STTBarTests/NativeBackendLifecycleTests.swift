@@ -5,7 +5,7 @@ private final class SyntheticRecorder: AudioRecording {
     var isRecording = false
     var outputURL: URL?
     var failStart = false
-    func start(outputURL: URL, input: AudioInputResolution, channel: Int) throws {
+    func start(outputURL: URL, input: AudioInputResolution, channel: Int, warmSeconds: Int) throws {
         self.outputURL = outputURL
         try Data("synthetic audio".utf8).write(to: outputURL)
         if failStart { throw NSError(domain: "SyntheticStart", code: 1) }
