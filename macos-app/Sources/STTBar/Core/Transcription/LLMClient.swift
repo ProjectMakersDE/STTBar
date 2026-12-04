@@ -86,8 +86,10 @@ struct LLMClient: TranscriptCleaning {
         guard let url = URL(string: config.lmStudioURL) else { return nil }
         var prompt = config.promptBody
         if let lang = translateTo {
-            prompt += "\n\n" + L("Übersetze die Ausgabe nach \(lang). Behalte alle anderen Regeln bei.",
-                                 "Translate the output to \(lang). Keep all other rules.")
+            // Appended to whatever prompt is active, so it has to win over a
+            // "keep the dictated language" rule in it.
+            prompt += "\n\n" + L("ZUSATZ: Gib das Ergebnis in dieser Sprache aus: \(lang). Das hat Vorrang vor jeder Sprachregel oben. Alle anderen Regeln gelten weiter.",
+                                 "ADDITION: write the result in \(lang). This overrides any language rule above. All other rules still apply.")
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"

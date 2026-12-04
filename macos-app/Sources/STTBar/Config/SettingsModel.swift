@@ -289,7 +289,7 @@ final class SettingsModel: ObservableObject {
         do {
             try profiles.upsert(profile, makeActive: true)
             objectWillChange.send()
-            saveMessage = "Profil gespeichert"
+            saveMessage = L("Profil gespeichert", "Profile saved")
         } catch {
             validationMessage = L("Profil konnte nicht gespeichert werden: ", "Could not save the profile: ") + error.localizedDescription
         }
@@ -316,16 +316,17 @@ final class SettingsModel: ObservableObject {
     }
 
     /// Single entry point for the DE/EN app-language switch: flips the UI
-    /// language, the Whisper default (STT_LANGUAGE) and the active built-in
-    /// prompt, then persists `.env` + the active-prompt mirror.
+    /// language and the Whisper default (STT_LANGUAGE). An active built-in
+    /// prompt moves to its counterpart in the new language; a prompt of the
+    /// user's own stays active. Persists `.env` + the active-prompt mirror.
     func setAppLanguage(_ lang: AppLanguage) {
         Localization.shared.set(lang)
 
         language = (lang == .de) ? "de" : "en"
         write("STT_LANGUAGE", language)
 
-        let wantedTitle = (lang == .de) ? DefaultPrompt.germanTitle : DefaultPrompt.englishTitle
-        if let prompt = prompts.prompts.first(where: { $0.title == wantedTitle }) {
+        if let wantedTitle = DefaultPrompt.counterpartTitle(of: prompts.activePrompt?.title ?? "", for: lang),
+           let prompt = prompts.prompts.first(where: { $0.title == wantedTitle }) {
             try? prompts.setActive(prompt.id)
             write("STT_POSTPROCESS_PROMPT_FILE", prompts.activeFileURL.path)
         }

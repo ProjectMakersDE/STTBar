@@ -25,7 +25,9 @@ struct PromptEditorView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(L("Auf Standard zurücksetzen", "Reset to default")) { body_ = DefaultPrompt.body }
+                if let builtIn = DefaultPrompt.builtInBody(forTitle: title) {
+                    Button(L("Auf Standard zurücksetzen", "Reset to default")) { body_ = builtIn }
+                }
                 Button(L("Speichern", "Save")) { model.updatePrompt(promptId, title: title, body: body_, note: note); note = "" }
                     .keyboardShortcut("s")
             }

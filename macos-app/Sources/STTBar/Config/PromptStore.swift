@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct PromptVersion: Codable, Identifiable, Equatable {
@@ -36,6 +37,15 @@ struct PromptSeed: Equatable {
     var body: String
     var legacyTitles: [String] = []
     var legacyBodyMarkers: [String] = []
+    /// Earlier built-ins this seed replaces, as title -> fingerprint of the
+    /// body that shipped. Only an untouched copy is upgraded; a prompt the user
+    /// edited keeps its title and text, and the seed is added next to it.
+    var unmodifiedLegacy: [String: String] = [:]
+
+    static func fingerprint(_ body: String) -> String {
+        let digest = SHA256.hash(data: Data(body.trimmingCharacters(in: .whitespacesAndNewlines).utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
 }
 
 /// Persists named prompts to `prompts.json` and mirrors the active prompt body
@@ -97,7 +107,7 @@ struct PromptStore {
     mutating func update(_ id: String, title: String, body: String, note: String = "") throws {
         guard let i = prompts.firstIndex(where: { $0.id == id }) else { return }
         if prompts[i].body != body {
-            let versionNote = note.isEmpty ? "Vorherige Version" : note
+            let versionNote = note.isEmpty ? L("Vorherige Version", "Previous version") : note
             prompts[i].versions.insert(PromptVersion(note: versionNote, body: prompts[i].body), at: 0)
             prompts[i].versions = Array(prompts[i].versions.prefix(20))
         }
@@ -120,7 +130,8 @@ struct PromptStore {
         for seed in seeds {
             if let legacyIndex = prompts.firstIndex(where: { prompt in
                 seed.legacyTitles.contains(prompt.title) ||
-                    seed.legacyBodyMarkers.contains(where: { prompt.body.contains($0) })
+                    seed.legacyBodyMarkers.contains(where: { prompt.body.contains($0) }) ||
+                    seed.unmodifiedLegacy[prompt.title] == PromptSeed.fingerprint(prompt.body)
             }) {
                 migrate(promptAt: legacyIndex, to: seed)
                 continue
@@ -136,7 +147,7 @@ struct PromptStore {
     private mutating func migrate(promptAt index: Int, to seed: PromptSeed) {
         guard prompts.indices.contains(index) else { return }
         if prompts[index].body != seed.body {
-            prompts[index].versions.insert(PromptVersion(note: "Vor \(seed.title)", body: prompts[index].body), at: 0)
+            prompts[index].versions.insert(PromptVersion(note: L("Vor ", "Before ") + seed.title, body: prompts[index].body), at: 0)
             prompts[index].versions = Array(prompts[index].versions.prefix(20))
         }
         prompts[index].title = seed.title
