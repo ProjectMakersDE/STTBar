@@ -51,6 +51,10 @@ struct TranscriptionConfig {
     var llmProviderFallbacks: Bool = true
     var autoRawFallback: Bool = true
     var sensitiveMode: Bool = false
+    /// Body of the prompt the second LLM hotkey uses.
+    var secondPromptBody: String = ""
+
+    func prompt(for mode: SttMode) -> String { mode == .second ? secondPromptBody : promptBody }
 
     static let maxBeamSize = 8
 
@@ -111,6 +115,7 @@ struct TranscriptionConfig {
             llmProviderOrder: model.llmProviderOrder,
             llmProviderFallbacks: model.llmProviderFallbacks,
             autoRawFallback: model.autoRawFallback,
-            sensitiveMode: AppSettings.shared.sensitiveMode)
+            sensitiveMode: AppSettings.shared.sensitiveMode,
+            secondPromptBody: model.prompts.secondPrompt?.body ?? "")
     }
 }

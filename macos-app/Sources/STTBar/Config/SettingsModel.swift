@@ -462,6 +462,11 @@ final class SettingsModel: ObservableObject {
         objectWillChange.send()
     }
 
+    func setSecondPrompt(_ id: String) {
+        try? prompts.setSecond(id)
+        objectWillChange.send()
+    }
+
     func updatePrompt(_ id: String, title: String, body: String, note: String = "") {
         try? prompts.update(id, title: title, body: body, note: note)
         objectWillChange.send()

@@ -22,7 +22,8 @@ enum DefaultPrompt {
                    unmodifiedLegacy: ["Agent V4 (DE)": "25a535305e0a3a95d39e531faf89320443b01b1565fff48dc5898f5da7f2d417"]),
         PromptSeed(title: agentEnglishTitle,
                    body: agentEnglishBody,
-                   unmodifiedLegacy: ["Agent V4 (EN output)": "f96ddb55c83f9b5073f6e3ed170976d0011ab30d9dcb08e193f1ba80ed3f6965"]),
+                   unmodifiedLegacy: ["Agent V4 (EN output)": "f96ddb55c83f9b5073f6e3ed170976d0011ab30d9dcb08e193f1ba80ed3f6965"],
+                   isSecondDefault: true),
     ]
 
     private static let pairs: [(de: String, en: String)] = [

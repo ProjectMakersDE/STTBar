@@ -48,7 +48,7 @@ final class ApiKeyRequestTests: XCTestCase {
     }
 
     func testLLMRequestCarriesTheKeyAndTheOpenAIBody() throws {
-        let request = try XCTUnwrap(LLMClient.makeRequest(transcript: "USR", config: makeConfig(llmKey: "sk-or"), translateTo: nil))
+        let request = try XCTUnwrap(LLMClient.makeRequest(transcript: "USR", config: makeConfig(llmKey: "sk-or"), prompt: "SYS"))
         XCTAssertEqual(request.url?.absoluteString, LLMClient.openRouterURL)
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer sk-or")
@@ -57,7 +57,7 @@ final class ApiKeyRequestTests: XCTestCase {
     }
 
     func testLLMRequestWithoutKeyHasNoAuthorization() {
-        let request = LLMClient.makeRequest(transcript: "USR", config: makeConfig(llmURL: "http://localhost:1234/v1/chat/completions"), translateTo: nil)
+        let request = LLMClient.makeRequest(transcript: "USR", config: makeConfig(llmURL: "http://localhost:1234/v1/chat/completions"), prompt: "SYS")
         XCTAssertNil(request?.value(forHTTPHeaderField: "Authorization"))
     }
 
@@ -95,14 +95,14 @@ final class LLMClientAuthTests: XCTestCase {
 
     func testCleanSendsTheKeyAndReadsTheAnswer() async throws {
         let text = try await LLMClient(session: session()).clean(transcript: "äh den login flow umbauen",
-                                                                 config: makeConfig(llmKey: "sk-or"), translateTo: nil)
+                                                                 config: makeConfig(llmKey: "sk-or"), prompt: "SYS")
         XCTAssertEqual(OpenRouterStub.authorization, "Bearer sk-or")
         XCTAssertEqual(text, "Den Login-Flow umbauen.")
     }
 
     func testCleanWithoutKeySurfacesTheHTTPError() async {
         do {
-            _ = try await LLMClient(session: session()).clean(transcript: "x", config: makeConfig(), translateTo: nil)
+            _ = try await LLMClient(session: session()).clean(transcript: "x", config: makeConfig(), prompt: "SYS")
             XCTFail("expected an HTTP error")
         } catch LLMError.http(let code) {
             XCTAssertEqual(code, 401)

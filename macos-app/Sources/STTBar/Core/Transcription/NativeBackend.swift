@@ -7,45 +7,6 @@ enum NativePipelineError: LocalizedError {
     }
 }
 
-/// Why a dictation was delivered without its LLM pass. The transcript is never
-/// discarded for a missing or failing LLM; the user gets a warning instead.
-enum LLMSkipReason: Equatable {
-    /// English mode without an enabled LLM: nothing can translate.
-    case translationUnavailable
-    /// The LLM call failed (unreachable, bad key, bad model, empty answer).
-    case failed(translating: Bool, detail: String)
-
-    var code: String {
-        switch self {
-        case .translationUnavailable: return "llm_translation_unavailable"
-        case .failed: return "llm_cleanup_failed"
-        }
-    }
-
-    var message: String {
-        switch self {
-        case .translationUnavailable:
-            return L("Kein LLM aktiv: Der Text wurde unübersetzt eingefügt.",
-                     "No LLM enabled: the text was inserted untranslated.")
-        case .failed(let translating, _):
-            return translating
-                ? L("Übersetzung fehlgeschlagen: Der Text wurde unübersetzt eingefügt.",
-                    "Translation failed: the text was inserted untranslated.")
-                : L("LLM-Bereinigung fehlgeschlagen: Das Rohtranskript wurde eingefügt.",
-                    "LLM cleanup failed: the raw transcript was inserted.")
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .translationUnavailable:
-            return L("Aktiviere ein LLM unter Einstellungen > Server > Nachbearbeitung, damit die Englisch-Ausgabe übersetzt.",
-                     "Enable an LLM under Settings > Server > Post-processing so English output can translate.")
-        case .failed(_, let detail): return detail
-        }
-    }
-}
-
 /// Each recording owns an immutable configuration and a unique audio file.
 /// Lifecycle entry points run on the main thread; async work only captures its
 /// own run, so late cancellation/completion cannot touch a newer recording.
@@ -65,7 +26,9 @@ final class NativeBackend: TranscriptionBackend {
     private let recordMetric: (RunMetric) -> Void
     private let sensitiveMode: () -> Bool
     private let log: (String) -> Void
-    private let reportLLMSkip: (LLMSkipReason) -> Void
+    /// Called with the error text when a failing LLM call was replaced by the
+    /// transcript. A dictation is never discarded for a missing or failing LLM.
+    private let reportLLMFailure: (String) -> Void
     private var activeRun: Run?
     private var pipelineTask: Task<Void, Never>?
 
@@ -83,9 +46,11 @@ final class NativeBackend: TranscriptionBackend {
          recordMetric: @escaping (RunMetric) -> Void = StatusStore.appendRunMetric,
          sensitiveMode: @escaping () -> Bool = { AppSettings.shared.sensitiveMode },
          log: @escaping (String) -> Void = AppLogger.log,
-         reportLLMSkip: @escaping (LLMSkipReason) -> Void = {
-             StatusStore.writeAppStatus(event: $0.code, phase: "done", severity: "warning", code: $0.code,
-                                        message: $0.message, detail: $0.detail)
+         reportLLMFailure: @escaping (String) -> Void = {
+             StatusStore.writeAppStatus(event: "llm_failed", phase: "done", severity: "warning", code: "llm_failed",
+                                        message: L("LLM-Aufruf fehlgeschlagen: Das Transkript wurde unbearbeitet eingefügt.",
+                                                   "LLM call failed: the transcript was inserted as is."),
+                                        detail: $0)
          }) {
         configProvider = config
         self.recorder = recorder
@@ -97,15 +62,14 @@ final class NativeBackend: TranscriptionBackend {
         self.recordMetric = recordMetric
         self.sensitiveMode = sensitiveMode
         self.log = log
-        self.reportLLMSkip = reportLLMSkip
+        self.reportLLMFailure = reportLLMFailure
     }
 
     var isRecording: Bool { recorder.isRecording }
     var recordingURL: URL? { isRecording ? activeRun?.audioURL : nil }
     var isSensitiveRun: Bool { activeRun?.config.sensitiveMode == true }
 
-    static func usesLLM(_ mode: SttMode) -> Bool { mode == .full || mode == .english }
-    static func translateTarget(_ mode: SttMode) -> String? { mode == .english ? "English" : nil }
+    static func usesLLM(_ mode: SttMode) -> Bool { mode != .raw }
 
     func start(mode: SttMode) throws {
         guard activeRun == nil else { throw NativePipelineError.runAlreadyActive }
@@ -155,7 +119,7 @@ final class NativeBackend: TranscriptionBackend {
         let transcriber = Transcribers.isLocal(TranscriptionSource(rawValue: config.source) ?? .server) ? local : remote
         let cleaner = llm
         let log = self.log
-        let reportLLMSkip = self.reportLLMSkip
+        let reportLLMFailure = self.reportLLMFailure
         let wavBytes = (try? FileManager.default.attributesOfItem(atPath: run.audioURL.path))?[.size] as? Int
         pipelineTask = Task { [weak self] in
             let result: Result<String, Error>
@@ -173,19 +137,16 @@ final class NativeBackend: TranscriptionBackend {
                     onPhase(.postprocessing)
                     let llmStart = Date()
                     do {
-                        text = try await cleaner.clean(transcript: raw, config: config, translateTo: Self.translateTarget(mode))
+                        text = try await cleaner.clean(transcript: raw, config: config, prompt: config.prompt(for: mode))
                         try Task.checkCancellation()
                     } catch {
                         if Task.isCancelled || error is CancellationError { throw CancellationError() }
                         guard config.autoRawFallback else { throw error }
-                        log("llm_cleanup_failed_fallback_raw \(error.localizedDescription)")
-                        reportLLMSkip(.failed(translating: mode == .english, detail: error.localizedDescription))
+                        log("llm_failed_fallback_raw \(error.localizedDescription)")
+                        reportLLMFailure(error.localizedDescription)
                         text = raw
                     }
                     postprocessMs = Int(Date().timeIntervalSince(llmStart) * 1000)
-                } else if !raw.isEmpty, mode == .english {
-                    log("llm_translation_unavailable_fallback_raw")
-                    reportLLMSkip(.translationUnavailable)
                 }
                 try Task.checkCancellation()
                 let final = config.replacements.preview(text)

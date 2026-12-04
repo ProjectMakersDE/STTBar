@@ -23,6 +23,9 @@ struct PromptEditorView: View {
                 if promptId == model.prompts.activeId {
                     Label(L("Aktiver Prompt – wird live verwendet", "Active prompt – used live"), systemImage: "checkmark.circle.fill")
                         .font(.caption).foregroundStyle(.secondary)
+                } else if promptId == model.prompts.secondId {
+                    Label(L("Zweiter Prompt – wird live verwendet", "Second prompt – used live"), systemImage: "2.circle.fill")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if let builtIn = DefaultPrompt.builtInBody(forTitle: title) {

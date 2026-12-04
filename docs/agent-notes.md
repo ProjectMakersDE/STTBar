@@ -88,11 +88,19 @@ built-in body, add the fingerprint of the body it replaces.
 
 ## LLM pass never costs a dictation
 
-`NativeBackend` delivers the transcript whenever the LLM pass is missing:
-English mode without an enabled LLM, or a failing LLM call in either LLM mode.
-It reports the reason through `LLMSkipReason` as a warning event, which the
-menu shows as the last problem. Only `STT_AUTO_RAW_FALLBACK=0` turns a failing
-LLM call into an error.
+`NativeBackend` delivers the transcript whenever the LLM pass is missing.
+Without an enabled LLM both LLM modes insert the transcript silently. A
+failing LLM call is replaced by the transcript and reported as the warning
+event `llm_failed`, which the menu shows as the last problem. Only
+`STT_AUTO_RAW_FALLBACK=0` turns a failing LLM call into an error.
+
+## Two LLM hotkeys, two prompts
+
+`SttMode.full` sends the active prompt, `SttMode.second` the second prompt
+(`PromptStore.secondId`, default `Agent (EN output)`). The app appends
+nothing to a prompt: a translation is whatever the prompt asks for.
+`SttMode.second` keeps the raw value `english` from the time it only
+translated, because hotkey preferences and history entries store it.
 
 ## Releases
 

@@ -150,8 +150,8 @@ private struct ServerTab: View {
             }
             Section(L("Nachbearbeitung", "Post-processing")) {
                 Toggle(L("LLM aktiv", "LLM enabled"), isOn: $model.postprocessEnabled)
-                Text(L("Optional. Ohne LLM fügen alle Modi das Transkript direkt ein, die Englisch-Ausgabe bleibt dann unübersetzt.",
-                       "Optional. Without an LLM every mode inserts the transcript as is, and English output stays untranslated."))
+                Text(L("Optional. Ohne LLM fügen alle Modi das Transkript direkt ein.",
+                       "Optional. Without an LLM every mode inserts the transcript as is."))
                     .font(.caption).foregroundStyle(.secondary)
                 if model.postprocessEnabled {
                     Picker(L("Provider", "Provider"), selection: $model.provider) {
@@ -328,6 +328,9 @@ private struct PromptsTab: View {
                             Text("\(p.versions.count) \(L("Versionen", "versions"))").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if p.id == model.prompts.secondId {
+                            Text(L("Zweiter Prompt", "Second prompt")).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     .contentShape(Rectangle())
                     .tag(p.id)
@@ -336,6 +339,8 @@ private struct PromptsTab: View {
             .frame(minHeight: 170)
             HStack {
                 Button(L("Aktiv setzen", "Set active")) { if let id = selection { model.setActive(id) } }
+                    .disabled(selection == nil)
+                Button(L("Als zweiten Prompt", "Set as second")) { if let id = selection { model.setSecondPrompt(id) } }
                     .disabled(selection == nil)
                 Button(L("Bearbeiten…", "Edit…")) { if let id = selection ?? model.prompts.activePrompt?.id { openEditor(id) } }
                 Button(L("Neu", "New")) {
@@ -350,6 +355,9 @@ private struct PromptsTab: View {
                 Button(L("Löschen", "Delete"), role: .destructive) { if let id = selection { model.removePrompt(id) } }
                     .disabled(selection == nil || model.prompts.prompts.count <= 1)
             }
+            Text(L("Der aktive Prompt gilt für das Kürzel „Bereinigt“, der zweite für das Kürzel „Zweiter Prompt“. Soll ein Kürzel übersetzen, schreib die Zielsprache in seinen Prompt.",
+                   "The active prompt serves the “Cleaned” hotkey, the second one the “Second prompt” hotkey. To make a hotkey translate, name the target language in its prompt."))
+                .font(.caption).foregroundStyle(.secondary)
         }
         .onAppear { selection = model.prompts.activeId }
         .padding(.top, 4)

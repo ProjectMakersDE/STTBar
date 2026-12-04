@@ -24,7 +24,7 @@ private struct SyntheticTranscriber: Transcriber {
 
 private struct SyntheticCleaner: TranscriptCleaning {
     var action: (String) async throws -> String
-    func clean(transcript: String, config: TranscriptionConfig, translateTo: String?) async throws -> String {
+    func clean(transcript: String, config: TranscriptionConfig, prompt: String) async throws -> String {
         try await action(transcript)
     }
 }
@@ -49,7 +49,7 @@ final class NativeBackendLifecycleTests: XCTestCase {
                          recorder: SyntheticRecorder,
                          transcribe: @escaping (URL, TranscriptionConfig) async throws -> String,
                          clean: @escaping (String) async throws -> String = { $0 },
-                         skipped: @escaping (LLMSkipReason) -> Void = { _ in }) -> NativeBackend {
+                         llmFailed: @escaping (String) -> Void = { _ in }) -> NativeBackend {
         let directory = directory!
         let transcriber = SyntheticTranscriber(action: transcribe)
         return NativeBackend(config: config, recorder: recorder, remote: transcriber, local: transcriber,
@@ -57,7 +57,7 @@ final class NativeBackendLifecycleTests: XCTestCase {
                              resolveInput: { _ in (.systemDefault, "synthetic") },
                              recordingURL: { directory.appendingPathComponent("recording-\(UUID().uuidString).wav") },
                              recordMetric: { _ in }, sensitiveMode: { false }, log: { _ in },
-                             reportLLMSkip: skipped)
+                             reportLLMFailure: llmFailed)
     }
 
     private func finish(_ backend: NativeBackend, mode: SttMode = .raw) async -> Result<String, Error> {
@@ -123,56 +123,44 @@ final class NativeBackendLifecycleTests: XCTestCase {
     }
 
     // A failing LLM must never cost the user the dictation: both LLM modes
-    // deliver the transcript and report why the LLM pass is missing. Only the
-    // explicit "require cleanup" switch turns the failure into an error.
+    // deliver the transcript and report the failure. Only the explicit
+    // "require the LLM" switch turns the failure into an error.
     func testFailingLLMFallsBackToTranscriptInBothLLMModes() async throws {
-        for (mode, fallback, succeeds) in [(SttMode.full, true, true), (.english, true, true),
-                                           (.full, false, false), (.english, false, false)] {
+        for (mode, fallback, succeeds) in [(SttMode.full, true, true), (.second, true, true),
+                                           (.full, false, false), (.second, false, false)] {
             var cfg = config()
             cfg.postprocessEnabled = true
             cfg.autoRawFallback = fallback
-            var skips: [LLMSkipReason] = []
+            var failures = 0
             let recorder = SyntheticRecorder()
             let backend = backend(config: { cfg }, recorder: recorder, transcribe: { _, _ in "Guten Morgen" },
                                   clean: { _ in throw NSError(domain: "SyntheticLLM", code: 1) },
-                                  skipped: { skips.append($0) })
+                                  llmFailed: { _ in failures += 1 })
             try backend.start(mode: mode)
             let audio = try XCTUnwrap(backend.recordingURL)
             let result = await finish(backend, mode: mode)
-            if succeeds {
-                XCTAssertEqual(try result.get(), "Guten Morgen")
-                XCTAssertEqual(skips.map(\.code), ["llm_cleanup_failed"])
-            } else {
-                XCTAssertThrowsError(try result.get())
-                XCTAssertTrue(skips.isEmpty)
-            }
+            if succeeds { XCTAssertEqual(try result.get(), "Guten Morgen") }
+            else { XCTAssertThrowsError(try result.get()) }
+            XCTAssertEqual(failures, succeeds ? 1 : 0)
             XCTAssertFalse(FileManager.default.fileExists(atPath: audio.path))
         }
     }
 
-    func testEnglishWithoutLLMDeliversUntranslatedTranscriptWithWarning() async throws {
-        let cfg = config(), recorder = SyntheticRecorder()
-        var skips: [LLMSkipReason] = []
-        let backend = backend(config: { cfg }, recorder: recorder, transcribe: { _, _ in "Guten Morgen" },
-                              clean: { _ in XCTFail("A disabled LLM must not be called"); return "" },
-                              skipped: { skips.append($0) })
-        try backend.start(mode: .english)
-        let audio = try XCTUnwrap(backend.recordingURL)
-        let result = await finish(backend, mode: .english)
-        XCTAssertEqual(try result.get(), "Guten Morgen")
-        XCTAssertEqual(skips, [.translationUnavailable])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: audio.path))
-    }
-
-    func testCleanupModeWithoutLLMIsNotAWarning() async throws {
-        let cfg = config(), recorder = SyntheticRecorder()
-        var skips: [LLMSkipReason] = []
-        let backend = backend(config: { cfg }, recorder: recorder, transcribe: { _, _ in "Guten Morgen" },
-                              skipped: { skips.append($0) })
-        try backend.start(mode: .full)
-        let result = await finish(backend, mode: .full)
-        XCTAssertEqual(try result.get(), "Guten Morgen")
-        XCTAssertTrue(skips.isEmpty)
+    // No LLM is a valid setup, not a problem: every mode inserts the transcript.
+    func testLLMModesWithoutLLMDeliverTheTranscriptSilently() async throws {
+        for mode in [SttMode.full, .second] {
+            let cfg = config(), recorder = SyntheticRecorder()
+            var failures = 0
+            let backend = backend(config: { cfg }, recorder: recorder, transcribe: { _, _ in "Guten Morgen" },
+                                  clean: { _ in XCTFail("A disabled LLM must not be called"); return "" },
+                                  llmFailed: { _ in failures += 1 })
+            try backend.start(mode: mode)
+            let audio = try XCTUnwrap(backend.recordingURL)
+            let result = await finish(backend, mode: mode)
+            XCTAssertEqual(try result.get(), "Guten Morgen")
+            XCTAssertEqual(failures, 0)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: audio.path))
+        }
     }
 
     func testCancelledPipelineCannotCompleteOrDeleteNewRun() async throws {

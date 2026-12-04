@@ -56,11 +56,12 @@ afterthought.
 
 ## Features
 
-- Three dictation modes on separate global hotkeys: full cleanup, raw
-  transcript, and English output (speak German, paste English). A dictation is
-  never lost to the LLM: without one, or when it does not answer, STTBar inserts
-  the transcript as is and reports the reason in its menu. English output then
-  stays untranslated.
+- Three dictation modes on separate global hotkeys: cleanup with your active
+  prompt, raw transcript, and a second prompt of your choice. The second prompt
+  starts as `Agent (EN output)`: speak German, paste English. Write any target
+  language or style into it. A dictation is never lost to the LLM: without one
+  every mode inserts the transcript as is, and when the LLM does not answer
+  STTBar inserts the transcript and reports the reason in its menu.
 - Transcription your way: fully on-device with NVIDIA Parakeet (default, about
   one second for three minutes of speech on an M1 Max, 25 European languages)
   or a WhisperKit model, loaded and warmed at app launch so the first dictation
@@ -159,7 +160,8 @@ What ships as the default:
 | LLM cleanup | Off. When on: LM Studio at `http://localhost:1234/api/v1/chat` |
 | LLM failure | The transcript is inserted as is |
 | Active prompt | `Diktat (DE)`, or `Dictation (EN)` with the English interface |
-| Hotkeys | Cmd+Shift+Space cleaned, Ctrl+Shift+Space raw, Shift+Option+Space English |
+| Second prompt | `Agent (EN output)` |
+| Hotkeys | Cmd+Shift+Space active prompt, Ctrl+Shift+Space raw, Shift+Option+Space second prompt |
 | History | Off |
 
 Everything else in Settings: API keys for the Whisper server and the LLM

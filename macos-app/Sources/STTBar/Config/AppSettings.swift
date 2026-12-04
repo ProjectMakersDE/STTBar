@@ -1,23 +1,26 @@
 import Foundation
 
 enum SttMode: String, CaseIterable {
-    case full, raw, english
+    case full, raw
+    /// The second LLM hotkey with a prompt of its own. Stored as "english"
+    /// (hotkey preference, history), the name it had while it only translated.
+    case second = "english"
     var label: String {
         switch self {
         case .full: return L("Bereinigt (LLM)", "Cleaned (LLM)")
         case .raw: return L("Roh (ohne LLM)", "Raw (no LLM)")
-        case .english: return L("Englisch (übersetzt)", "English (translated)")
+        case .second: return L("Zweiter Prompt (LLM)", "Second prompt (LLM)")
         }
     }
     /// One-line description of what the mode does, shown in the Shortcuts tab.
     var detail: String {
         switch self {
-        case .full: return L("Transkript mit LLM-Bereinigung. Ohne LLM wird das Transkript direkt eingefügt.",
-                             "Transcript with LLM cleanup. Without an LLM the transcript is inserted as is.")
+        case .full: return L("LLM mit dem aktiven Prompt. Ohne LLM wird das Transkript direkt eingefügt.",
+                             "LLM with the active prompt. Without an LLM the transcript is inserted as is.")
         case .raw: return L("Reines Transkript ohne LLM (Textersetzungen greifen weiter).",
                             "Raw transcript without LLM (text replacements still apply).")
-        case .english: return L("LLM-Bereinigung, Ausgabe auf Englisch. Ohne LLM bleibt der Text unübersetzt.",
-                                "LLM cleanup, output in English. Without an LLM the text stays untranslated.")
+        case .second: return L("LLM mit dem zweiten Prompt, zum Beispiel für eine Übersetzung. Ohne LLM wird das Transkript direkt eingefügt.",
+                               "LLM with the second prompt, for example for a translation. Without an LLM the transcript is inserted as is.")
         }
     }
 }
@@ -60,7 +63,7 @@ final class AppSettings {
         switch mode {
         case .full: return .fullDefault
         case .raw: return .rawDefault
-        case .english: return .englishDefault
+        case .second: return .secondDefault
         }
     }
     func setHotkey(_ hk: Hotkey, for mode: SttMode) {

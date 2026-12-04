@@ -41,6 +41,8 @@ struct PromptSeed: Equatable {
     /// body that shipped. Only an untouched copy is upgraded; a prompt the user
     /// edited keeps its title and text, and the seed is added next to it.
     var unmodifiedLegacy: [String: String] = [:]
+    /// The prompt the second LLM hotkey starts with.
+    var isSecondDefault = false
 
     static func fingerprint(_ body: String) -> String {
         let digest = SHA256.hash(data: Data(body.trimmingCharacters(in: .whitespacesAndNewlines).utf8))
@@ -56,10 +58,14 @@ struct PromptStore {
     let activeFileURL: URL
     private(set) var prompts: [Prompt]
     private(set) var activeId: String
+    /// Prompt of the second LLM hotkey (`SttMode.second`).
+    private(set) var secondId: String
 
     var activePrompt: Prompt? { prompts.first { $0.id == activeId } }
+    var secondPrompt: Prompt? { prompts.first { $0.id == secondId } }
 
-    private struct Persisted: Codable { var activeId: String; var prompts: [Prompt] }
+    /// `secondId` is missing in stores written before the second prompt existed.
+    private struct Persisted: Codable { var activeId: String; var secondId: String?; var prompts: [Prompt] }
 
     init(directory: URL, defaultBody: String) throws {
         try self.init(directory: directory,
@@ -90,10 +96,12 @@ struct PromptStore {
            let p = try? JSONDecoder().decode(Persisted.self, from: data), !p.prompts.isEmpty {
             self.prompts = p.prompts
             self.activeId = p.prompts.contains { $0.id == p.activeId } ? p.activeId : p.prompts[0].id
+            self.secondId = p.secondId ?? ""
         } else {
             self.prompts = seeds.map { Prompt(id: UUID().uuidString, title: $0.title, body: $0.body) }
             let seed = prompts[0]
             self.activeId = seed.id
+            self.secondId = ""
         }
         migrateBuiltIns(seeds)
     }
@@ -118,12 +126,18 @@ struct PromptStore {
         guard prompts.count > 1 else { return }
         prompts.removeAll { $0.id == id }
         if activeId == id { activeId = prompts[0].id }
+        if secondId == id { secondId = activeId }
         try persist()
     }
 
     mutating func setActive(_ id: String) throws {
         guard prompts.contains(where: { $0.id == id }) else { return }
         activeId = id; try persist()
+    }
+
+    mutating func setSecond(_ id: String) throws {
+        guard prompts.contains(where: { $0.id == id }) else { return }
+        secondId = id; try persist()
     }
 
     private mutating func migrateBuiltIns(_ seeds: [PromptSeed]) {
@@ -142,6 +156,10 @@ struct PromptStore {
         if !prompts.contains(where: { $0.id == activeId }), let first = prompts.first {
             activeId = first.id
         }
+        if !prompts.contains(where: { $0.id == secondId }) {
+            let title = seeds.first(where: \.isSecondDefault)?.title
+            secondId = prompts.first { $0.title == title }?.id ?? activeId
+        }
     }
 
     private mutating func migrate(promptAt index: Int, to seed: PromptSeed) {
@@ -156,7 +174,7 @@ struct PromptStore {
 
     private func persist() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let data = try JSONEncoder().encode(Persisted(activeId: activeId, prompts: prompts))
+        let data = try JSONEncoder().encode(Persisted(activeId: activeId, secondId: secondId, prompts: prompts))
         try data.write(to: jsonURL, options: .atomic)
         try (activePrompt?.body ?? "").write(to: activeFileURL, atomically: true, encoding: .utf8)
     }

@@ -14,7 +14,7 @@ enum LLMError: LocalizedError {
 /// Optional LLM cleanup (replaces stt-postprocess.sh). Supports the LM Studio
 /// `input` shape and the OpenAI `messages` shape.
 protocol TranscriptCleaning {
-    func clean(transcript: String, config: TranscriptionConfig, translateTo: String?) async throws -> String
+    func clean(transcript: String, config: TranscriptionConfig, prompt: String) async throws -> String
 }
 
 struct LLMClient: TranscriptCleaning {
@@ -82,15 +82,8 @@ struct LLMClient: TranscriptCleaning {
         return (trimmed?.isEmpty == false) ? trimmed : nil
     }
 
-    static func makeRequest(transcript: String, config: TranscriptionConfig, translateTo: String?) -> URLRequest? {
+    static func makeRequest(transcript: String, config: TranscriptionConfig, prompt: String) -> URLRequest? {
         guard let url = URL(string: config.lmStudioURL) else { return nil }
-        var prompt = config.promptBody
-        if let lang = translateTo {
-            // Appended to whatever prompt is active, so it has to win over a
-            // "keep the dictated language" rule in it.
-            prompt += "\n\n" + L("ZUSATZ: Gib das Ergebnis in dieser Sprache aus: \(lang). Das hat Vorrang vor jeder Sprachregel oben. Alle anderen Regeln gelten weiter.",
-                                 "ADDITION: write the result in \(lang). This overrides any language rule above. All other rules still apply.")
-        }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = config.postprocessTimeout
@@ -103,8 +96,8 @@ struct LLMClient: TranscriptCleaning {
         return req
     }
 
-    func clean(transcript: String, config: TranscriptionConfig, translateTo: String?) async throws -> String {
-        guard let req = Self.makeRequest(transcript: transcript, config: config, translateTo: translateTo) else { throw LLMError.badURL }
+    func clean(transcript: String, config: TranscriptionConfig, prompt: String) async throws -> String {
+        guard let req = Self.makeRequest(transcript: transcript, config: config, prompt: prompt) else { throw LLMError.badURL }
         let (data, response) = try await session.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else { throw LLMError.http(code) }

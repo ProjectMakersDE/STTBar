@@ -134,4 +134,29 @@ final class PromptStoreTests: XCTestCase {
         XCTAssertEqual(DefaultPrompt.counterpartTitle(of: DefaultPrompt.agentGermanTitle, for: .en), DefaultPrompt.agentEnglishTitle)
         XCTAssertNil(DefaultPrompt.counterpartTitle(of: "Mine", for: .en))
     }
+
+    func testSecondPromptDefaultsPersistsAndSurvivesRemoval() throws {
+        let d = dir()
+        let seeds = [PromptSeed(title: "A", body: "a"), PromptSeed(title: "B", body: "b", isSecondDefault: true)]
+        var store = try PromptStore(directory: d, defaultPrompts: seeds)
+        XCTAssertEqual(store.activePrompt?.title, "A")
+        XCTAssertEqual(store.secondPrompt?.title, "B")
+
+        let mine = try store.add(title: "Mine", body: "m")
+        try store.setSecond(mine)
+        XCTAssertEqual(try PromptStore(directory: d, defaultPrompts: seeds).secondPrompt?.title, "Mine")
+
+        try store.remove(mine)
+        XCTAssertEqual(store.secondPrompt?.title, "A")
+    }
+
+    // A store written before the second prompt existed has no secondId.
+    func testStoreWithoutSecondIdGetsTheDefault() throws {
+        let d = dir()
+        let json = #"{"activeId":"1","prompts":[{"id":"1","title":"A","body":"a","versions":[]},{"id":"2","title":"B","body":"b","versions":[]}]}"#
+        try Data(json.utf8).write(to: d.appendingPathComponent("prompts.json"))
+        let store = try PromptStore(directory: d, defaultPrompts: [PromptSeed(title: "B", body: "b", isSecondDefault: true)])
+        XCTAssertEqual(store.activePrompt?.title, "A")
+        XCTAssertEqual(store.secondPrompt?.title, "B")
+    }
 }

@@ -98,11 +98,11 @@ final class LLMClientTests: XCTestCase {
         config.provider = "openai"
         config.lmStudioURL = "http://localhost:1234/v1/chat/completions"
         config.llmProviderOrder = "relace/fp4"
-        let req = try XCTUnwrap(LLMClient.makeRequest(transcript: "t", config: config, translateTo: nil))
+        let req = try XCTUnwrap(LLMClient.makeRequest(transcript: "t", config: config, prompt: "SYS"))
         let obj = try JSONSerialization.jsonObject(with: try XCTUnwrap(req.httpBody)) as! [String: Any]
         XCTAssertNil(obj["provider"])
         config.lmStudioURL = LLMClient.openRouterURL
-        let routed = try XCTUnwrap(LLMClient.makeRequest(transcript: "t", config: config, translateTo: nil))
+        let routed = try XCTUnwrap(LLMClient.makeRequest(transcript: "t", config: config, prompt: "SYS"))
         let routedObj = try JSONSerialization.jsonObject(with: try XCTUnwrap(routed.httpBody)) as! [String: Any]
         XCTAssertNotNil(routedObj["provider"])
     }
@@ -189,11 +189,26 @@ final class WhisperModelManagerTests: XCTestCase {
 final class NativeBackendModeTests: XCTestCase {
     func testModeMapping() {
         XCTAssertTrue(NativeBackend.usesLLM(.full))
-        XCTAssertTrue(NativeBackend.usesLLM(.english))
+        XCTAssertTrue(NativeBackend.usesLLM(.second))
         XCTAssertFalse(NativeBackend.usesLLM(.raw))
-        XCTAssertEqual(NativeBackend.translateTarget(.english), "English")
-        XCTAssertNil(NativeBackend.translateTarget(.full))
-        XCTAssertNil(NativeBackend.translateTarget(.raw))
+    }
+
+    // Each LLM hotkey sends its own prompt, unchanged: the app adds nothing,
+    // a translation is whatever the prompt asks for.
+    func testEachLLMModeUsesItsOwnPrompt() throws {
+        var config = makeConfig(provider: "openai")
+        config.secondPromptBody = "SECOND"
+        XCTAssertEqual(config.prompt(for: .full), "SYS")
+        XCTAssertEqual(config.prompt(for: .second), "SECOND")
+        let request = try XCTUnwrap(LLMClient.makeRequest(transcript: "USR", config: config, prompt: config.prompt(for: .second)))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+        XCTAssertEqual(messages.map { $0["content"] }, ["SECOND", "USR"])
+    }
+
+    // Hotkey preferences and history entries were written with this raw value.
+    func testSecondModeKeepsItsStoredName() {
+        XCTAssertEqual(SttMode.second.rawValue, "english")
     }
 }
 
