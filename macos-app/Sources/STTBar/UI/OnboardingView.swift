@@ -116,10 +116,10 @@ struct OnboardingView: View {
             .pickerStyle(.radioGroup)
             .labelsHidden()
             Text(model.transcriptionSource == TranscriptionSource.local.rawValue
-                 ? L("WhisperKit läuft direkt auf dem Mac. Kein Server, keine Cloud — du lädst im nächsten Schritt einmalig ein Modell.",
-                     "WhisperKit runs on the Mac itself. No server, no cloud — you download a model once in the next step.")
-                 : L("Du verbindest im nächsten Schritt deinen Whisper-Endpunkt (und optional einen LLM-Cleanup).",
-                     "Next you connect your Whisper endpoint (and optionally an LLM cleanup)."))
+                 ? L("Die Erkennung läuft direkt auf dem Mac. Kein Server, keine Cloud. Im nächsten Schritt lädst du einmalig ein Modell.",
+                     "Recognition runs on the Mac itself. No server, no cloud. In the next step you download a model once.")
+                 : L("Im nächsten Schritt verbindest du deinen Whisper-Endpunkt.",
+                     "In the next step you connect your Whisper endpoint."))
                 .font(.callout).foregroundStyle(.secondary)
             Spacer(minLength: 0)
         }
@@ -198,6 +198,7 @@ struct OnboardingView: View {
             Text(L("Parakeet ist auf Apple Silicon am schnellsten. Whisper-Modelle decken mehr Sprachen ab, sind aber deutlich langsamer.",
                    "Parakeet is the fastest on Apple Silicon. Whisper models cover more languages but are much slower."))
                 .font(.caption).foregroundStyle(.secondary)
+            llmSection
             Spacer(minLength: 0)
         }
     }
@@ -222,14 +223,34 @@ struct OnboardingView: View {
                     }
                 }
             }
+            llmSection
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Offered for every source. Dictation works without it: each mode then
+    /// inserts the transcript itself.
+    private var llmSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Divider().padding(.vertical, 2)
-            Toggle(L("LLM-Cleanup aktiv", "LLM cleanup enabled"), isOn: $model.postprocessEnabled)
+            Toggle(L("Text mit einem LLM bereinigen (optional)", "Clean up the text with an LLM (optional)"),
+                   isOn: $model.postprocessEnabled)
             if model.postprocessEnabled {
                 TextField(L("LLM-URL", "LLM URL"), text: $model.lmStudioURL)
                 SecureField(L("API-Key (optional)", "API key (optional)"), text: $model.llmAPIKey)
                 TextField(L("LLM-Modell", "LLM model"), text: $model.llmModel)
+                Button(L("OpenRouter einsetzen", "Use OpenRouter")) {
+                    model.lmStudioURL = LLMClient.openRouterURL
+                    model.provider = "openai"
+                }
             }
-            Spacer(minLength: 0)
+            Text(model.postprocessEnabled
+                 ? L("Lokal zum Beispiel LM Studio oder Ollama, gehostet zum Beispiel OpenRouter. Antwortet das LLM nicht, fügt STTBar das Transkript unbereinigt ein.",
+                     "Local, for example LM Studio or Ollama; hosted, for example OpenRouter. If the LLM does not answer, STTBar inserts the transcript as is.")
+                 : L("Ein LLM entfernt Füllwörter und glättet den Text. Ohne LLM fügt STTBar das Transkript direkt ein. Du kannst es später in den Einstellungen einschalten.",
+                     "An LLM removes filler words and smooths the text. Without one STTBar inserts the transcript as is. You can turn it on later in Settings."))
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

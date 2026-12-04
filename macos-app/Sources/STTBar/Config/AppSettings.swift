@@ -12,12 +12,12 @@ enum SttMode: String, CaseIterable {
     /// One-line description of what the mode does, shown in the Shortcuts tab.
     var detail: String {
         switch self {
-        case .full: return L("Transkript mit LLM-Bereinigung in der Quellsprache.",
-                             "Transcript with LLM cleanup in the source language.")
+        case .full: return L("Transkript mit LLM-Bereinigung. Ohne LLM wird das Transkript direkt eingefügt.",
+                             "Transcript with LLM cleanup. Without an LLM the transcript is inserted as is.")
         case .raw: return L("Reines Transkript ohne LLM (Textersetzungen greifen weiter).",
                             "Raw transcript without LLM (text replacements still apply).")
-        case .english: return L("LLM-Bereinigung, Ausgabe ins Englische übersetzt.",
-                                "LLM cleanup, output translated to English.")
+        case .english: return L("LLM-Bereinigung, Ausgabe auf Englisch. Ohne LLM bleibt der Text unübersetzt.",
+                                "LLM cleanup, output in English. Without an LLM the text stays untranslated.")
         }
     }
 }

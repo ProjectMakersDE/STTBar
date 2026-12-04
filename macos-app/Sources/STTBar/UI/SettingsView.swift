@@ -42,8 +42,8 @@ private struct ServerTab: View {
                     Text(L("Eingebaut / lokal", "Built-in / local")).tag(TranscriptionSource.local.rawValue)
                 }
                 .pickerStyle(.segmented)
-                Text(L("Lokal läuft offline über WhisperKit; Server/Selbst-Host nutzen einen Whisper-Endpunkt. Wird nach Anwenden aktiv.",
-                       "Local runs offline via WhisperKit; Server/Self-host use a Whisper endpoint. Takes effect after Apply."))
+                Text(L("Lokal läuft offline auf dem Mac (Parakeet oder WhisperKit). Server und Selbst-Host nutzen einen Whisper-Endpunkt. Wird nach Anwenden aktiv.",
+                       "Local runs offline on the Mac (Parakeet or WhisperKit). Server and Self-host use a Whisper endpoint. Takes effect after Apply."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section(L("Audio-Eingang", "Audio input")) {
@@ -150,35 +150,44 @@ private struct ServerTab: View {
             }
             Section(L("Nachbearbeitung", "Post-processing")) {
                 Toggle(L("LLM aktiv", "LLM enabled"), isOn: $model.postprocessEnabled)
-                Picker(L("Provider", "Provider"), selection: $model.provider) {
-                    Text("LM Studio").tag("lmstudio")
-                    Text(L("OpenAI-kompatibel", "OpenAI-compatible")).tag("openai")
-                }
-                TextField(L("LLM-URL", "LLM URL"), text: $model.lmStudioURL)
-                SecureField(L("API-Key (optional)", "API key (optional)"), text: $model.llmAPIKey)
-                TextField(L("LLM-Modell", "LLM model"), text: $model.llmModel)
-                if LLMClient.isOpenRouter(model.lmStudioURL) {
-                    TextField(L("OpenRouter-Provider (Reihenfolge)", "OpenRouter providers (order)"),
-                              text: $model.llmProviderOrder, prompt: Text("relace/fp4, deepinfra/fp8"))
-                    Toggle(L("Fallback auf andere Provider", "Fall back to other providers"),
-                           isOn: $model.llmProviderFallbacks)
-                    Text(L("Kommagetrennte Provider-Slugs, in dieser Reihenfolge versucht. Leer lässt OpenRouter wählen. Ohne Fallback schlägt der Aufruf fehl, wenn kein gelisteter Provider antwortet.",
-                           "Comma-separated provider slugs, tried in this order. Empty lets OpenRouter choose. Without fallback the call fails when none of the listed providers answers."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
-                    Text(L("Lokal zum Beispiel LM Studio oder Ollama, gehostet zum Beispiel OpenRouter. Der Key liegt im Schlüsselbund und geht nur an den Server dieser URL.",
-                           "Local, for example LM Studio or Ollama; hosted, for example OpenRouter. The key stays in the keychain and only goes to the server of this URL."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L("OpenRouter einsetzen", "Use OpenRouter")) {
-                        model.lmStudioURL = LLMClient.openRouterURL
-                        model.provider = "openai"
+                Text(L("Optional. Ohne LLM fügen alle Modi das Transkript direkt ein, die Englisch-Ausgabe bleibt dann unübersetzt.",
+                       "Optional. Without an LLM every mode inserts the transcript as is, and English output stays untranslated."))
+                    .font(.caption).foregroundStyle(.secondary)
+                if model.postprocessEnabled {
+                    Picker(L("Provider", "Provider"), selection: $model.provider) {
+                        Text("LM Studio").tag("lmstudio")
+                        Text(L("OpenAI-kompatibel", "OpenAI-compatible")).tag("openai")
                     }
+                    TextField(L("LLM-URL", "LLM URL"), text: $model.lmStudioURL)
+                    SecureField(L("API-Key (optional)", "API key (optional)"), text: $model.llmAPIKey)
+                    TextField(L("LLM-Modell", "LLM model"), text: $model.llmModel)
+                    if LLMClient.isOpenRouter(model.lmStudioURL) {
+                        TextField(L("OpenRouter-Provider (Reihenfolge)", "OpenRouter providers (order)"),
+                                  text: $model.llmProviderOrder, prompt: Text("relace/fp4, deepinfra/fp8"))
+                        Toggle(L("Fallback auf andere Provider", "Fall back to other providers"),
+                               isOn: $model.llmProviderFallbacks)
+                        Text(L("Kommagetrennte Provider-Slugs, in dieser Reihenfolge versucht. Leer lässt OpenRouter wählen. Ohne Fallback schlägt der Aufruf fehl, wenn kein gelisteter Provider antwortet.",
+                               "Comma-separated provider slugs, tried in this order. Empty lets OpenRouter choose. Without fallback the call fails when none of the listed providers answers."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text(L("Lokal zum Beispiel LM Studio oder Ollama, gehostet zum Beispiel OpenRouter. Der Key liegt im Schlüsselbund und geht nur an den Server dieser URL.",
+                               "Local, for example LM Studio or Ollama; hosted, for example OpenRouter. The key stays in the keychain and only goes to the server of this URL."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(L("OpenRouter einsetzen", "Use OpenRouter")) {
+                            model.lmStudioURL = LLMClient.openRouterURL
+                            model.provider = "openai"
+                        }
+                    }
+                    TextField(L("LLM-Timeout (s)", "LLM timeout (s)"), text: $model.postprocessTimeout)
+                    TextField(L("Warnschwelle (s)", "Warn threshold (s)"), text: $model.postprocessWarnSeconds)
+                    Toggle(L("Bei LLM-Fehler das Transkript einfügen", "Insert the transcript when the LLM fails"),
+                           isOn: $model.autoRawFallback)
+                    Text(L("Empfohlen. Ausgeschaltet geht ein Diktat verloren, wenn das LLM nicht antwortet.",
+                           "Recommended. When off, a dictation is lost if the LLM does not answer."))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                TextField(L("LLM-Timeout (s)", "LLM timeout (s)"), text: $model.postprocessTimeout)
-                TextField(L("Warnschwelle (s)", "Warn threshold (s)"), text: $model.postprocessWarnSeconds)
-                Toggle(L("Raw-Fallback bei LLM-Fehler", "Raw fallback on LLM error"), isOn: $model.autoRawFallback)
             }
             Section {
                 HStack {

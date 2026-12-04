@@ -57,9 +57,9 @@ final class HealthCenterModel: ObservableObject {
         next.append(item(L("Bedienungshilfen", "Accessibility"), Permissions.accessibilityTrusted, L("Paste-Berechtigung", "Paste permission")))
         next.append(urlCheck(title: L("Whisper-URL", "Whisper URL"), urlString: settings.whisperURL, required: true))
         if settings.postprocessEnabled {
-            next.append(urlCheck(title: L("LM-Studio-URL", "LM Studio URL"), urlString: settings.lmStudioURL, required: true))
+            next.append(urlCheck(title: L("LLM-URL", "LLM URL"), urlString: settings.lmStudioURL, required: true))
         } else {
-            next.append(HealthCheckItem(title: "LM Studio", detail: L("Postprocessing deaktiviert", "Post-processing disabled"), level: .ok))
+            next.append(HealthCheckItem(title: "LLM", detail: L("Nachbearbeitung aus, das Transkript wird direkt eingefügt", "Post-processing off, the transcript is inserted as is"), level: .ok))
         }
         next.append(item(L("Whisper-Modell", "Whisper model"), !settings.whisperModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, settings.whisperModel))
         next.append(item(L("LLM-Modell", "LLM model"), !settings.postprocessEnabled || !settings.llmModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, settings.postprocessEnabled ? settings.llmModel : L("deaktiviert", "disabled")))
@@ -85,7 +85,7 @@ final class HealthCenterModel: ObservableObject {
     }
 
     func testWhisper() { testURL(settings.whisperURL, label: "Whisper") }
-    func testLMStudio() { testURL(settings.lmStudioURL, label: "LM Studio") }
+    func testLMStudio() { testURL(settings.lmStudioURL, label: "LLM") }
 
     func microphoneTest() {
         Permissions.requestMicrophone()
