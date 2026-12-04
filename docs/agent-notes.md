@@ -73,10 +73,26 @@ only the generated artifact's build number. Semantic-release owns source
 versions and the changelog; do not edit them manually. Distribution availability
 and review notes must be checked in App Store Connect independently of the build.
 
-Current built-ins:
+Current built-ins, as two pairs (`DefaultPrompt.counterpartTitle`):
 
-- `Agent V4 (DE)`: German agent-ready cleanup.
-- `Agent V4 (EN output)`: cleanup plus English output.
+- `Diktat (DE)` / `Dictation (EN)`: general cleanup for mails, chats and
+  notes. `Diktat (DE)` is the active prompt of a fresh install.
+- `Agent (DE)` / `Agent (EN output)`: direct work requests for coding agents.
+
+The app-language switch moves an active built-in to its counterpart and
+leaves a prompt of the user's own active. A changed built-in replaces its
+predecessor only in stores where the predecessor is unedited
+(`PromptSeed.unmodifiedLegacy`, title plus SHA-256 of the shipped body); an
+edited copy stays and the new prompt is added next to it. When you change a
+built-in body, add the fingerprint of the body it replaces.
+
+## LLM pass never costs a dictation
+
+`NativeBackend` delivers the transcript whenever the LLM pass is missing:
+English mode without an enabled LLM, or a failing LLM call in either LLM mode.
+It reports the reason through `LLMSkipReason` as a warning event, which the
+menu shows as the last problem. Only `STT_AUTO_RAW_FALLBACK=0` turns a failing
+LLM call into an error.
 
 ## Releases
 

@@ -17,9 +17,10 @@ typing. STTBar removes every step between your thought and the text field: one
 hotkey to start, one to stop, and the finished text appears at your cursor.
 
 It was born from a very practical need: dictating long, structured prompts to
-coding agents without touching the keyboard. That is why STTBar ships with
-agent-ready cleanup prompts that turn rambling speech into precise, structured
-instructions, in German or with English output.
+coding agents without touching the keyboard. That is why STTBar ships with two
+kinds of cleanup prompts: a general one that turns speech into clean written
+text for mails, chats and notes, and an agent one that turns rambling speech
+into precise, direct instructions, in German or with English output.
 
 Your audio stays under your control. Run everything on-device with Parakeet or WhisperKit,
 point STTBar at your own self-hosted Whisper server, or use any
@@ -56,9 +57,10 @@ afterthought.
 ## Features
 
 - Three dictation modes on separate global hotkeys: full cleanup, raw
-  transcript, and English output (speak German, paste English). English output
-  requires an enabled, working LLM endpoint; unavailable translation is reported
-  instead of silently inserting the original language.
+  transcript, and English output (speak German, paste English). A dictation is
+  never lost to the LLM: without one, or when it does not answer, STTBar inserts
+  the transcript as is and reports the reason in its menu. English output then
+  stays untranslated.
 - Transcription your way: fully on-device with NVIDIA Parakeet (default, about
   one second for three minutes of speech on an M1 Max, 25 European languages)
   or a WhisperKit model, loaded and warmed at app launch so the first dictation
@@ -69,10 +71,11 @@ afterthought.
   network or on the internet, with an optional API key.
 - Optional LLM cleanup with a local model (LM Studio, Ollama) or a hosted one
   through any OpenAI-compatible API such as OpenRouter, with an optional API
-  key. In cleanup mode, the optional raw fallback inserts the original transcript
-  if the LLM is unreachable. Turn it off to require successful cleanup.
-- Built-in Agent V4 prompt presets for German and English-output workflows,
-  plus a full prompt editor with profiles for your own presets.
+  key. STTBar works without it. If the LLM is unreachable, the transcript is
+  inserted as is; you can turn that off to require a successful cleanup.
+- Four built-in prompts: `Diktat (DE)` and `Dictation (EN)` for everyday
+  writing, `Agent (DE)` and `Agent (EN output)` for work requests to coding
+  agents. A prompt editor with version history holds your own.
 - Live HUD with waveform and phase timeline, so you always see whether STTBar
   is recording, transcribing, or cleaning up.
 - Vocabulary replacements that get names, jargon, and product terms right
@@ -126,20 +129,41 @@ The installer builds `STTBar.app`, installs it to `/Applications` when
 possible, copies the backend scripts to `~/.local/share/stt`, and starts the
 LaunchAgent.
 
+## First start
+
+A setup assistant opens on the first launch and takes a few minutes:
+
+1. **Source.** On this Mac (default, offline) or a Whisper server of your own.
+2. **Permissions.** Microphone is required, Accessibility is recommended.
+3. **Model or server.** The one-time download of the local model, or the URL
+   of your Whisper endpoint.
+4. **LLM cleanup, optional.** Leave it off and STTBar inserts the transcript
+   as is. Turn it on later whenever you like.
+5. **Hotkeys and a test dictation.**
+
+You can reopen it from the menu-bar icon with `Run setup again`.
+
 ## Configure
 
 Open the menu-bar microphone icon and choose `Settings…` (`Einstellungen…`).
 Use the `Language` / `Sprache` switch (menu bar or General tab) to run the whole
 app in German or English.
 
-Key settings:
+What ships as the default:
 
-- Whisper URL, for example `http://localhost:8082/v1/audio/transcriptions`.
-- Whisper model, for example `Systran/faster-whisper-large-v3-turbo`.
-- Optional LLM cleanup URL, model, provider, and timeout.
-- Optional API keys for the Whisper server and the LLM endpoint.
-- Prompt presets and active prompt.
-- Hotkeys and HUD position.
+| Setting | Default |
+| --- | --- |
+| Transcription | On this Mac with Parakeet Ultra, loaded at app start |
+| Whisper server (if chosen) | `http://localhost:8082/v1/audio/transcriptions`, model `Systran/faster-whisper-large-v3-turbo` |
+| Language | German (`de`); `auto` detects it |
+| LLM cleanup | Off. When on: LM Studio at `http://localhost:1234/api/v1/chat` |
+| LLM failure | The transcript is inserted as is |
+| Active prompt | `Diktat (DE)`, or `Dictation (EN)` with the English interface |
+| Hotkeys | Cmd+Shift+Space cleaned, Ctrl+Shift+Space raw, Shift+Option+Space English |
+| History | Off |
+
+Everything else in Settings: API keys for the Whisper server and the LLM
+endpoint, your own prompts, vocabulary replacements, profiles and the HUD.
 
 The app stores these values in its sandbox container:
 `~/Library/Containers/de.projectmakers.sttbar/Data/Library/Application Support/STTBar/.env`.
