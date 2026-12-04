@@ -14,7 +14,7 @@ jobs:
       - name: Swift tests
         run: swift test --package-path macos-app
 
-      - name: Shell tests
+      - name: Build script tests
         run: |
           for t in tests/*.sh; do
             echo "== $t"

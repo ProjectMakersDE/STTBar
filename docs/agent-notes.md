@@ -7,15 +7,17 @@ an optional LLM cleanup pass, and pastes the final text into the focused app.
 ## Main Paths
 
 - `macos-app/`: SwiftPM app target `STTBar`.
-- `stt-record.sh`, `stt-transcribe.sh`, `stt-postprocess.sh`,
-  `stt-global-mac.sh`, `stt-runtime.sh`: optional legacy shell tools. The native
-  app uses `Core/Transcription/` and does not execute these scripts.
-- `install.sh`: builds/installs `STTBar.app`, copies scripts to
-  `~/.local/share/stt`, and registers the LaunchAgent.
+- `install.sh`: builds and installs `STTBar.app` from the checkout and
+  registers the LaunchAgent. It never touches the app's container. The shell
+  tools of the first releases (`stt-*.sh`, `stt.zsh`, the Linux installer) were
+  removed in December 2026; `~/.local/share/stt` on a user's Mac is a leftover
+  of them that only `install.sh --uninstall` deletes.
+- `docker-compose.yml` and `.env.example`: the optional Whisper server for a
+  host with an NVIDIA GPU.
 - `macos-app/Tests/STTBarTests/`: native tests. Inject isolated settings,
   Keychain collaborators and runtime paths; never mutate user defaults, access
   actual microphone data, or paste into the focused app from tests.
-- `tests/`: optional shell tool tests.
+- `tests/`: tests of the build scripts.
 
 ## Local Development
 

@@ -110,13 +110,12 @@ final class HealthCenterModel: ObservableObject {
     }
 
     private func diagnosticReport() -> String {
-        let version = VersionInfo.load(installDir: settings.installDir)
+        let version = VersionInfo.load()
         let rows = checks.map { "\($0.level.rawValue.uppercased())\t\($0.title)\t\($0.detail)" }.joined(separator: "\n")
         let problem = lastProblem.map { "\($0.severity) \($0.event): \($0.message) \($0.detail ?? "")" } ?? "none"
         return """
         STTBar Diagnose
         app_commit=\(version.appCommit)
-        script_commit=\(version.scriptCommit)
         install_dir=\(settings.installDir.path)
         runtime_dir=\(RuntimePaths.directory.path)
         whisper_url=\(settings.whisperURL)

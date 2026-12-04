@@ -127,8 +127,9 @@ bash install.sh
 ```
 
 The installer builds `STTBar.app`, installs it to `/Applications` when
-possible, copies the backend scripts to `~/.local/share/stt`, and starts the
-LaunchAgent.
+possible and registers a LaunchAgent that starts it at login. It needs Xcode 16
+or later. `bash install.sh --uninstall` removes the app again and keeps your
+settings.
 
 ## First start
 
@@ -197,13 +198,14 @@ on-device transcription instead.
 docker compose up -d
 ```
 
-Set `STT_DOCKER_PORT` and `STT_MODEL` in `.env` if needed, then set the Whisper
+To change the port or the model, copy `.env.example` to `.env` and edit
+`STT_DOCKER_PORT` and `STT_MODEL`. Then set the Whisper
 URL in STTBar to `http://your-whisper-host:8082/v1/audio/transcriptions`.
 
 ## Updates
 
-Every `feat`, `fix` or `perf` commit on `master` publishes a GitHub Release with `STTBar.app.zip`,
-`stt-scripts.zip`, and matching SHA256 files. To update, either download the
+Every `feat`, `fix` or `perf` commit on `master` publishes a GitHub Release with `STTBar.app.zip`
+and its SHA256 file. To update, either download the
 latest release and replace `STTBar.app`, or pull the repository and rerun the
 installer:
 
