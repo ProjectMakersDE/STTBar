@@ -31,10 +31,21 @@ final class LocalizationTests: XCTestCase {
         model.setAppLanguage(.en)
         XCTAssertEqual(Localization.shared.language, .en)
         XCTAssertEqual(model.language, "en")
-        XCTAssertEqual(model.prompts.activePrompt?.title, DefaultPrompt.englishTitle)
+        XCTAssertEqual(model.prompts.activePrompt?.title, DefaultPrompt.dictationEnglishTitle)
 
         model.setAppLanguage(.de)
         XCTAssertEqual(model.language, "de")
-        XCTAssertEqual(model.prompts.activePrompt?.title, DefaultPrompt.germanTitle)
+        XCTAssertEqual(model.prompts.activePrompt?.title, DefaultPrompt.dictationGermanTitle)
+
+        // Built-ins switch within their pair; a prompt of the user's own stays.
+        let agent = try XCTUnwrap(model.prompts.prompts.first { $0.title == DefaultPrompt.agentGermanTitle })
+        model.setActive(agent.id)
+        model.setAppLanguage(.en)
+        XCTAssertEqual(model.prompts.activePrompt?.title, DefaultPrompt.agentEnglishTitle)
+        model.addPrompt(title: "Mine", body: "X")
+        let mine = try XCTUnwrap(model.prompts.prompts.last)
+        model.setActive(mine.id)
+        model.setAppLanguage(.de)
+        XCTAssertEqual(model.prompts.activePrompt?.title, "Mine")
     }
 }

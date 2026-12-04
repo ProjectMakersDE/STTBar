@@ -1,18 +1,9 @@
 import Foundation
 
 enum NativePipelineError: LocalizedError {
-    case runAlreadyActive, englishRequiresCleanup, englishTranslationFailed(String)
+    case runAlreadyActive
     var errorDescription: String? {
-        switch self {
-        case .runAlreadyActive:
-            return L("Ein Diktat läuft bereits.", "A dictation is already running.")
-        case .englishRequiresCleanup:
-            return L("Englische Ausgabe benötigt einen aktivierten LLM für die Übersetzung. Aktiviere die Nachbearbeitung oder verwende Roh-Aufnahme.",
-                     "English output requires an enabled LLM for translation. Enable post-processing or use raw recording.")
-        case .englishTranslationFailed(let reason):
-            return L("Übersetzung ins Englische fehlgeschlagen; es wurde kein unübersetzter Text eingefügt. ",
-                     "English translation failed; no untranslated text was inserted. ") + reason
-        }
+        L("Ein Diktat läuft bereits.", "A dictation is already running.")
     }
 }
 
@@ -35,6 +26,9 @@ final class NativeBackend: TranscriptionBackend {
     private let recordMetric: (RunMetric) -> Void
     private let sensitiveMode: () -> Bool
     private let log: (String) -> Void
+    /// Called with the error text when a failing LLM call was replaced by the
+    /// transcript. A dictation is never discarded for a missing or failing LLM.
+    private let reportLLMFailure: (String) -> Void
     private var activeRun: Run?
     private var pipelineTask: Task<Void, Never>?
 
@@ -51,7 +45,13 @@ final class NativeBackend: TranscriptionBackend {
          },
          recordMetric: @escaping (RunMetric) -> Void = StatusStore.appendRunMetric,
          sensitiveMode: @escaping () -> Bool = { AppSettings.shared.sensitiveMode },
-         log: @escaping (String) -> Void = AppLogger.log) {
+         log: @escaping (String) -> Void = AppLogger.log,
+         reportLLMFailure: @escaping (String) -> Void = {
+             StatusStore.writeAppStatus(event: "llm_failed", phase: "done", severity: "warning", code: "llm_failed",
+                                        message: L("LLM-Aufruf fehlgeschlagen: Das Transkript wurde unbearbeitet eingefügt.",
+                                                   "LLM call failed: the transcript was inserted as is."),
+                                        detail: $0)
+         }) {
         configProvider = config
         self.recorder = recorder
         self.remote = remote
@@ -62,14 +62,14 @@ final class NativeBackend: TranscriptionBackend {
         self.recordMetric = recordMetric
         self.sensitiveMode = sensitiveMode
         self.log = log
+        self.reportLLMFailure = reportLLMFailure
     }
 
     var isRecording: Bool { recorder.isRecording }
     var recordingURL: URL? { isRecording ? activeRun?.audioURL : nil }
     var isSensitiveRun: Bool { activeRun?.config.sensitiveMode == true }
 
-    static func usesLLM(_ mode: SttMode) -> Bool { mode == .full || mode == .english }
-    static func translateTarget(_ mode: SttMode) -> String? { mode == .english ? "English" : nil }
+    static func usesLLM(_ mode: SttMode) -> Bool { mode != .raw }
 
     func start(mode: SttMode) throws {
         guard activeRun == nil else { throw NativePipelineError.runAlreadyActive }
@@ -83,7 +83,8 @@ final class NativeBackend: TranscriptionBackend {
             let (input, inputLabel) = resolveInput(config)
             let resolveMs = Int(Date().timeIntervalSince(resolveStart) * 1000)
             let engineStart = Date()
-            try recorder.start(outputURL: run.audioURL, input: input)
+            try recorder.start(outputURL: run.audioURL, input: input, channel: config.audioInputChannel,
+                                warmSeconds: config.bluetoothWarmSeconds)
             log("record_start resolveMs=\(resolveMs) engineMs=\(Int(Date().timeIntervalSince(engineStart) * 1000)) \(inputLabel)")
         } catch {
             recorder.cancel()
@@ -118,13 +119,13 @@ final class NativeBackend: TranscriptionBackend {
         let transcriber = Transcribers.isLocal(TranscriptionSource(rawValue: config.source) ?? .server) ? local : remote
         let cleaner = llm
         let log = self.log
+        let reportLLMFailure = self.reportLLMFailure
         let wavBytes = (try? FileManager.default.attributesOfItem(atPath: run.audioURL.path))?[.size] as? Int
         pipelineTask = Task { [weak self] in
             let result: Result<String, Error>
             var metric: RunMetric?
             do {
                 try Task.checkCancellation()
-                guard mode != .english || config.postprocessEnabled else { throw NativePipelineError.englishRequiresCleanup }
                 onPhase(.transcribing)
                 let whisperStart = Date()
                 let raw = try await transcriber.transcribe(audioURL: run.audioURL, config: config)
@@ -136,13 +137,13 @@ final class NativeBackend: TranscriptionBackend {
                     onPhase(.postprocessing)
                     let llmStart = Date()
                     do {
-                        text = try await cleaner.clean(transcript: raw, config: config, translateTo: Self.translateTarget(mode))
+                        text = try await cleaner.clean(transcript: raw, config: config, prompt: config.prompt(for: mode))
                         try Task.checkCancellation()
                     } catch {
                         if Task.isCancelled || error is CancellationError { throw CancellationError() }
-                        if mode == .english { throw NativePipelineError.englishTranslationFailed(error.localizedDescription) }
                         guard config.autoRawFallback else { throw error }
-                        log("llm_cleanup_failed_fallback_raw \(error.localizedDescription)")
+                        log("llm_failed_fallback_raw \(error.localizedDescription)")
+                        reportLLMFailure(error.localizedDescription)
                         text = raw
                     }
                     postprocessMs = Int(Date().timeIntervalSince(llmStart) * 1000)

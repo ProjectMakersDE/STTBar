@@ -57,6 +57,10 @@ final class SettingsModel: ObservableObject {
     /// Optional bearer key for the LLM endpoint, e.g. OpenRouter.
     @Published var llmAPIKey: String = ""
     @Published var llmModel: String = ""
+    /// OpenRouter provider slugs, comma separated, tried in order. Empty = OpenRouter chooses.
+    @Published var llmProviderOrder: String = ""
+    /// Allow other OpenRouter providers when the listed ones fail.
+    @Published var llmProviderFallbacks: Bool = true
     @Published var provider: String = "lmstudio"
     @Published var postprocessTimeout: String = "60"
     @Published var postprocessWarnSeconds: String = "20"
@@ -69,6 +73,10 @@ final class SettingsModel: ObservableObject {
     @Published var sensitiveMode: Bool = false
     /// Recording input device, written to `STT_AUDIO_DEVICE`. Empty = automatic.
     @Published var audioInputDevice: String = ""
+    /// 1-based device channel to record (`STT_AUDIO_CHANNEL`). 0 = first two mixed.
+    @Published var audioInputChannel: Int = 0
+    /// Seconds a Bluetooth microphone stays open after a recording (`STT_BLUETOOTH_WARM_SECONDS`).
+    @Published var bluetoothWarmSeconds: Int = 120
     /// Keep Bluetooth headsets out of automatic input selection
     /// (`STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH`, shared with the shell backend).
     /// Recording from a headset drags it out of A2DP into the HFP profile, which
@@ -281,7 +289,7 @@ final class SettingsModel: ObservableObject {
         do {
             try profiles.upsert(profile, makeActive: true)
             objectWillChange.send()
-            saveMessage = "Profil gespeichert"
+            saveMessage = L("Profil gespeichert", "Profile saved")
         } catch {
             validationMessage = L("Profil konnte nicht gespeichert werden: ", "Could not save the profile: ") + error.localizedDescription
         }
@@ -308,16 +316,17 @@ final class SettingsModel: ObservableObject {
     }
 
     /// Single entry point for the DE/EN app-language switch: flips the UI
-    /// language, the Whisper default (STT_LANGUAGE) and the active built-in
-    /// prompt, then persists `.env` + the active-prompt mirror.
+    /// language and the Whisper default (STT_LANGUAGE). An active built-in
+    /// prompt moves to its counterpart in the new language; a prompt of the
+    /// user's own stays active. Persists `.env` + the active-prompt mirror.
     func setAppLanguage(_ lang: AppLanguage) {
         Localization.shared.set(lang)
 
         language = (lang == .de) ? "de" : "en"
         write("STT_LANGUAGE", language)
 
-        let wantedTitle = (lang == .de) ? DefaultPrompt.germanTitle : DefaultPrompt.englishTitle
-        if let prompt = prompts.prompts.first(where: { $0.title == wantedTitle }) {
+        if let wantedTitle = DefaultPrompt.counterpartTitle(of: prompts.activePrompt?.title ?? "", for: lang),
+           let prompt = prompts.prompts.first(where: { $0.title == wantedTitle }) {
             try? prompts.setActive(prompt.id)
             write("STT_POSTPROCESS_PROMPT_FILE", prompts.activeFileURL.path)
         }
@@ -453,6 +462,11 @@ final class SettingsModel: ObservableObject {
         objectWillChange.send()
     }
 
+    func setSecondPrompt(_ id: String) {
+        try? prompts.setSecond(id)
+        objectWillChange.send()
+    }
+
     func updatePrompt(_ id: String, title: String, body: String, note: String = "") {
         try? prompts.update(id, title: title, body: body, note: note)
         objectWillChange.send()
@@ -502,6 +516,8 @@ final class SettingsModel: ObservableObject {
         lmStudioURL = env.value("STT_POSTPROCESS_URL") ?? "http://localhost:1234/api/v1/chat"
         llmModel = env.value("STT_POSTPROCESS_MODEL") ?? "qwen/qwen3.5-9b"
         provider = env.value("STT_POSTPROCESS_PROVIDER") ?? "lmstudio"
+        llmProviderOrder = env.value("STT_POSTPROCESS_PROVIDER_ORDER") ?? ""
+        llmProviderFallbacks = (env.value("STT_POSTPROCESS_PROVIDER_FALLBACKS") ?? "1") != "0"
         postprocessTimeout = env.value("STT_POSTPROCESS_TIMEOUT") ?? "60"
         postprocessWarnSeconds = env.value("STT_POSTPROCESS_WARN_SECONDS") ?? "20"
         autoRawFallback = (env.value("STT_AUTO_RAW_FALLBACK") ?? "1") != "0"
@@ -512,6 +528,8 @@ final class SettingsModel: ObservableObject {
         historyRetentionHours = env.value("STT_HISTORY_RETENTION_HOURS") ?? "\(appSettings.historyRetentionHours)"
         sensitiveMode = (env.value("STT_SENSITIVE_MODE") ?? (appSettings.sensitiveMode ? "1" : "0")) == "1"
         audioInputDevice = env.value("STT_AUDIO_DEVICE") ?? ""
+        audioInputChannel = Int(env.value("STT_AUDIO_CHANNEL") ?? "") ?? 0
+        bluetoothWarmSeconds = Int(env.value("STT_BLUETOOTH_WARM_SECONDS") ?? "") ?? 120
         avoidBluetoothMic = (env.value("STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH") ?? "1") != "0"
         transcriptionSource = env.value("STT_SOURCE") ?? "server"
         localModel = env.value("STT_LOCAL_MODEL") ?? ""
@@ -595,10 +613,14 @@ final class SettingsModel: ObservableObject {
             "STT_POSTPROCESS_URL": lmStudioURL,
             "STT_POSTPROCESS_MODEL": llmModel,
             "STT_POSTPROCESS_PROVIDER": provider,
+            "STT_POSTPROCESS_PROVIDER_ORDER": llmProviderOrder,
+            "STT_POSTPROCESS_PROVIDER_FALLBACKS": llmProviderFallbacks ? "1" : "0",
             "STT_POSTPROCESS_TIMEOUT": postprocessTimeout,
             "STT_POSTPROCESS_WARN_SECONDS": postprocessWarnSeconds,
             "STT_AUTO_RAW_FALLBACK": autoRawFallback ? "1" : "0",
             "STT_AUDIO_DEVICE": audioInputDevice,
+            "STT_AUDIO_CHANNEL": String(audioInputChannel),
+            "STT_BLUETOOTH_WARM_SECONDS": String(bluetoothWarmSeconds),
             "STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH": avoidBluetoothMic ? "1" : "0",
         ].merging(privacyEnvValues(), uniquingKeysWith: { _, new in new })
     }
@@ -631,7 +653,7 @@ enum SettingsBundleCodec {
         "STT_TRANSCRIBE_TIMEOUT", "STT_PROMPT", "STT_VAD_FILTER", "STT_BEAM_SIZE", "STT_TEMPERATURE_FALLBACK",
         "STT_POSTPROCESS_ENABLED", "STT_POSTPROCESS_URL", "STT_POSTPROCESS_MODEL", "STT_POSTPROCESS_PROVIDER",
         "STT_POSTPROCESS_TIMEOUT", "STT_POSTPROCESS_WARN_SECONDS", "STT_AUTO_RAW_FALLBACK",
-        "STT_AUDIO_DEVICE", "STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH", "STT_HISTORY_ENABLED",
+        "STT_AUDIO_DEVICE", "STT_AUDIO_CHANNEL", "STT_BLUETOOTH_WARM_SECONDS", "STT_POSTPROCESS_PROVIDER_ORDER", "STT_POSTPROCESS_PROVIDER_FALLBACKS", "STT_MACOS_AVOID_BLUETOOTH_PROFILE_SWITCH", "STT_HISTORY_ENABLED",
         "STT_HISTORY_RETENTION_HOURS", "STT_SENSITIVE_MODE", "STT_PREWARM_ENABLED",
         "STT_KEEP_MODEL_WARM_SECONDS", "STT_MAX_RECORDING_SECONDS",
     ]

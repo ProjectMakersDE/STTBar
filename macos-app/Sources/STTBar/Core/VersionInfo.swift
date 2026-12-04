@@ -4,10 +4,8 @@ struct VersionInfo {
     let appVersion: String
     let appBuild: String
     let appCommit: String
-    let scriptCommit: String
-    let installedAt: String
 
-    static func load(installDir: URL) -> VersionInfo {
+    static func load() -> VersionInfo {
         let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             ?? "unknown"
         let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
@@ -15,12 +13,7 @@ struct VersionInfo {
         let appCommit = Bundle.main.object(forInfoDictionaryKey: "STTGitCommit") as? String
             ?? readBundleResource("version.txt")["commit"]
             ?? "unknown"
-        let scriptValues = readKeyValueFile(installDir.appendingPathComponent("installed-version.txt"))
-        return VersionInfo(appVersion: appVersion,
-                           appBuild: appBuild,
-                           appCommit: appCommit,
-                           scriptCommit: scriptValues["commit"] ?? "unknown",
-                           installedAt: scriptValues["installed_at"] ?? "unknown")
+        return VersionInfo(appVersion: appVersion, appBuild: appBuild, appCommit: appCommit)
     }
 
     private static func readBundleResource(_ name: String) -> [String: String] {

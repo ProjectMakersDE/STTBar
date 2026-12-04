@@ -14,7 +14,7 @@ enum LLMError: LocalizedError {
 /// Optional LLM cleanup (replaces stt-postprocess.sh). Supports the LM Studio
 /// `input` shape and the OpenAI `messages` shape.
 protocol TranscriptCleaning {
-    func clean(transcript: String, config: TranscriptionConfig, translateTo: String?) async throws -> String
+    func clean(transcript: String, config: TranscriptionConfig, prompt: String) async throws -> String
 }
 
 struct LLMClient: TranscriptCleaning {
@@ -29,14 +29,32 @@ struct LLMClient: TranscriptCleaning {
         return path.hasSuffix("/chat/completions") ? "openai" : nil
     }
 
-    static func body(provider: String, model: String, prompt: String, transcript: String, temperature: Double, reasoning: String) -> Data {
-        let obj: [String: Any]
+    /// OpenRouter routing preferences are only understood by OpenRouter itself.
+    static func isOpenRouter(_ urlString: String) -> Bool {
+        guard let host = URL(string: urlString)?.host?.lowercased() else { return false }
+        return host == "openrouter.ai" || host.hasSuffix(".openrouter.ai")
+    }
+
+    /// "relace/fp4, deepinfra" -> ["relace/fp4", "deepinfra"], blanks dropped.
+    static func parseProviderOrder(_ raw: String) -> [String] {
+        raw.split(whereSeparator: { $0 == "," || $0 == "\n" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    static func body(provider: String, model: String, prompt: String, transcript: String, temperature: Double, reasoning: String,
+                     providerOrder: [String] = [], allowFallbacks: Bool = true) -> Data {
+        var obj: [String: Any]
         if provider == "openai" {
             obj = ["model": model,
                    "messages": [["role": "system", "content": prompt],
                                 ["role": "user", "content": transcript]],
                    "stream": false,
                    "temperature": temperature]
+            if !providerOrder.isEmpty {
+                // Tried in this order; with fallbacks off, no other provider is used.
+                obj["provider"] = ["order": providerOrder, "allow_fallbacks": allowFallbacks] as [String: Any]
+            }
         } else {
             obj = ["model": model,
                    "input": prompt + "\n\n" + transcript,
@@ -64,25 +82,22 @@ struct LLMClient: TranscriptCleaning {
         return (trimmed?.isEmpty == false) ? trimmed : nil
     }
 
-    static func makeRequest(transcript: String, config: TranscriptionConfig, translateTo: String?) -> URLRequest? {
+    static func makeRequest(transcript: String, config: TranscriptionConfig, prompt: String) -> URLRequest? {
         guard let url = URL(string: config.lmStudioURL) else { return nil }
-        var prompt = config.promptBody
-        if let lang = translateTo {
-            prompt += "\n\n" + L("Übersetze die Ausgabe nach \(lang). Behalte alle anderen Regeln bei.",
-                                 "Translate the output to \(lang). Keep all other rules.")
-        }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = config.postprocessTimeout
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         ApiKeyStore.authorize(&req, key: config.llmAPIKey)
         req.httpBody = body(provider: config.provider, model: config.llmModel, prompt: prompt,
-                            transcript: transcript, temperature: config.temperature, reasoning: config.reasoning)
+                            transcript: transcript, temperature: config.temperature, reasoning: config.reasoning,
+                            providerOrder: Self.isOpenRouter(config.lmStudioURL) ? Self.parseProviderOrder(config.llmProviderOrder) : [],
+                            allowFallbacks: config.llmProviderFallbacks)
         return req
     }
 
-    func clean(transcript: String, config: TranscriptionConfig, translateTo: String?) async throws -> String {
-        guard let req = Self.makeRequest(transcript: transcript, config: config, translateTo: translateTo) else { throw LLMError.badURL }
+    func clean(transcript: String, config: TranscriptionConfig, prompt: String) async throws -> String {
+        guard let req = Self.makeRequest(transcript: transcript, config: config, prompt: prompt) else { throw LLMError.badURL }
         let (data, response) = try await session.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else { throw LLMError.http(code) }

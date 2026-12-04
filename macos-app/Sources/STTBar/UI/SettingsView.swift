@@ -31,6 +31,7 @@ private struct ServerTab: View {
     @ObservedObject private var localStatus = LocalModelStatus.shared
     @State private var autostart = LoginItem.isEnabled
     @State private var audioDevices: [String] = []
+    @State private var stopObservingDevices: (() -> Void)?
 
     var body: some View {
         Form {
@@ -41,8 +42,8 @@ private struct ServerTab: View {
                     Text(L("Eingebaut / lokal", "Built-in / local")).tag(TranscriptionSource.local.rawValue)
                 }
                 .pickerStyle(.segmented)
-                Text(L("Lokal läuft offline über WhisperKit; Server/Selbst-Host nutzen einen Whisper-Endpunkt. Wird nach Anwenden aktiv.",
-                       "Local runs offline via WhisperKit; Server/Self-host use a Whisper endpoint. Takes effect after Apply."))
+                Text(L("Lokal läuft offline auf dem Mac (Parakeet oder WhisperKit). Server und Selbst-Host nutzen einen Whisper-Endpunkt. Wird nach Anwenden aktiv.",
+                       "Local runs offline on the Mac (Parakeet or WhisperKit). Server and Self-host use a Whisper endpoint. Takes effect after Apply."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section(L("Audio-Eingang", "Audio input")) {
@@ -54,10 +55,26 @@ private struct ServerTab: View {
                 Text(L("Automatisch nutzt das Standard-Mikrofon. Wird nach Anwenden aktiv.",
                        "Automatic uses the default microphone. Takes effect after Apply."))
                     .font(.caption).foregroundStyle(.secondary)
+                Picker(L("Eingangskanal", "Input channel"), selection: $model.audioInputChannel) {
+                    Text(L("Kanal 1+2 gemischt", "Channels 1+2 mixed")).tag(0)
+                    ForEach(1...32, id: \.self) { Text(L("Kanal \($0)", "Channel \($0)")).tag($0) }
+                }
+                Text(L("Für Audio-Interfaces mit mehreren Eingängen: nimmt nur diesen Kanal auf. Gibt es den Kanal am Gerät nicht, gilt „1+2 gemischt“. Wird nach Anwenden aktiv.",
+                       "For multi-input audio interfaces: records only this channel. If the device has no such channel, “1+2 mixed” is used. Takes effect after Apply."))
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle(L("Bluetooth-Mikrofone vermeiden", "Avoid Bluetooth microphones"),
                        isOn: $model.avoidBluetoothMic)
                 Text(L("Aufnahmen über AirPods & Co. schalten das Headset in den Konversationsmodus: Musik wird dumpf und die Lautstärke springt. Bei „Automatisch“ weicht STTBar dann auf das eingebaute Mikrofon aus. Ein bewusst gewähltes Bluetooth-Mikrofon wird trotzdem benutzt.",
                        "Recording through AirPods & co. switches the headset into conversation mode: music turns dull and the volume jumps. On “Automatic” STTBar falls back to the built-in microphone instead. A Bluetooth microphone you pick yourself is still used."))
+                    .font(.caption).foregroundStyle(.secondary)
+                Picker(L("Bluetooth-Mikro bereithalten", "Keep Bluetooth mic ready"), selection: $model.bluetoothWarmSeconds) {
+                    Text(L("Aus", "Off")).tag(0)
+                    Text(L("30 Sekunden", "30 seconds")).tag(30)
+                    Text(L("2 Minuten", "2 minutes")).tag(120)
+                    Text(L("10 Minuten", "10 minutes")).tag(600)
+                }
+                Text(L("AirPods brauchen etwa 2 Sekunden, bis sie nach dem Start Audio liefern. Mit Bereithalten bleibt das Mikrofon nach einem Diktat so lange offen und die nächste Aufnahme startet sofort. Währenddessen bleiben die AirPods im Headset-Modus. Beim ersten Start ertönt ein kurzer Ton, sobald Audio ankommt.",
+                       "AirPods need about 2 seconds after the start before they deliver audio. With keep-ready the microphone stays open for this long after a dictation and the next recording starts instantly. The AirPods stay in headset mode meanwhile. On a cold start a short tone sounds once audio arrives."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if model.transcriptionSource != TranscriptionSource.local.rawValue {
@@ -133,26 +150,44 @@ private struct ServerTab: View {
             }
             Section(L("Nachbearbeitung", "Post-processing")) {
                 Toggle(L("LLM aktiv", "LLM enabled"), isOn: $model.postprocessEnabled)
-                Picker(L("Provider", "Provider"), selection: $model.provider) {
-                    Text("LM Studio").tag("lmstudio")
-                    Text(L("OpenAI-kompatibel", "OpenAI-compatible")).tag("openai")
-                }
-                TextField(L("LLM-URL", "LLM URL"), text: $model.lmStudioURL)
-                SecureField(L("API-Key (optional)", "API key (optional)"), text: $model.llmAPIKey)
-                TextField(L("LLM-Modell", "LLM model"), text: $model.llmModel)
-                HStack {
-                    Text(L("Lokal zum Beispiel LM Studio oder Ollama, gehostet zum Beispiel OpenRouter. Der Key liegt im Schlüsselbund und geht nur an den Server dieser URL.",
-                           "Local, for example LM Studio or Ollama; hosted, for example OpenRouter. The key stays in the keychain and only goes to the server of this URL."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L("OpenRouter einsetzen", "Use OpenRouter")) {
-                        model.lmStudioURL = LLMClient.openRouterURL
-                        model.provider = "openai"
+                Text(L("Optional. Ohne LLM fügen alle Modi das Transkript direkt ein.",
+                       "Optional. Without an LLM every mode inserts the transcript as is."))
+                    .font(.caption).foregroundStyle(.secondary)
+                if model.postprocessEnabled {
+                    Picker(L("Provider", "Provider"), selection: $model.provider) {
+                        Text("LM Studio").tag("lmstudio")
+                        Text(L("OpenAI-kompatibel", "OpenAI-compatible")).tag("openai")
                     }
+                    TextField(L("LLM-URL", "LLM URL"), text: $model.lmStudioURL)
+                    SecureField(L("API-Key (optional)", "API key (optional)"), text: $model.llmAPIKey)
+                    TextField(L("LLM-Modell", "LLM model"), text: $model.llmModel)
+                    if LLMClient.isOpenRouter(model.lmStudioURL) {
+                        TextField(L("OpenRouter-Provider (Reihenfolge)", "OpenRouter providers (order)"),
+                                  text: $model.llmProviderOrder, prompt: Text("relace/fp4, deepinfra/fp8"))
+                        Toggle(L("Fallback auf andere Provider", "Fall back to other providers"),
+                               isOn: $model.llmProviderFallbacks)
+                        Text(L("Kommagetrennte Provider-Slugs, in dieser Reihenfolge versucht. Leer lässt OpenRouter wählen. Ohne Fallback schlägt der Aufruf fehl, wenn kein gelisteter Provider antwortet.",
+                               "Comma-separated provider slugs, tried in this order. Empty lets OpenRouter choose. Without fallback the call fails when none of the listed providers answers."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text(L("Lokal zum Beispiel LM Studio oder Ollama, gehostet zum Beispiel OpenRouter. Der Key liegt im Schlüsselbund und geht nur an den Server dieser URL.",
+                               "Local, for example LM Studio or Ollama; hosted, for example OpenRouter. The key stays in the keychain and only goes to the server of this URL."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(L("OpenRouter einsetzen", "Use OpenRouter")) {
+                            model.lmStudioURL = LLMClient.openRouterURL
+                            model.provider = "openai"
+                        }
+                    }
+                    TextField(L("LLM-Timeout (s)", "LLM timeout (s)"), text: $model.postprocessTimeout)
+                    TextField(L("Warnschwelle (s)", "Warn threshold (s)"), text: $model.postprocessWarnSeconds)
+                    Toggle(L("Bei LLM-Fehler das Transkript einfügen", "Insert the transcript when the LLM fails"),
+                           isOn: $model.autoRawFallback)
+                    Text(L("Empfohlen. Ausgeschaltet geht ein Diktat verloren, wenn das LLM nicht antwortet.",
+                           "Recommended. When off, a dictation is lost if the LLM does not answer."))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                TextField(L("LLM-Timeout (s)", "LLM timeout (s)"), text: $model.postprocessTimeout)
-                TextField(L("Warnschwelle (s)", "Warn threshold (s)"), text: $model.postprocessWarnSeconds)
-                Toggle(L("Raw-Fallback bei LLM-Fehler", "Raw fallback on LLM error"), isOn: $model.autoRawFallback)
             }
             Section {
                 HStack {
@@ -168,7 +203,12 @@ private struct ServerTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { audioDevices = AudioInputDevices.available() }
+        .onAppear {
+            audioDevices = AudioInputDevices.available()
+            stopObservingDevices?()
+            stopObservingDevices = AudioDevices.observeDeviceList { audioDevices = AudioInputDevices.available() }
+        }
+        .onDisappear { stopObservingDevices?(); stopObservingDevices = nil }
     }
 
     /// Display label for an audio-device env value in the picker.
@@ -288,6 +328,9 @@ private struct PromptsTab: View {
                             Text("\(p.versions.count) \(L("Versionen", "versions"))").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if p.id == model.prompts.secondId {
+                            Text(L("Zweiter Prompt", "Second prompt")).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     .contentShape(Rectangle())
                     .tag(p.id)
@@ -296,6 +339,8 @@ private struct PromptsTab: View {
             .frame(minHeight: 170)
             HStack {
                 Button(L("Aktiv setzen", "Set active")) { if let id = selection { model.setActive(id) } }
+                    .disabled(selection == nil)
+                Button(L("Als zweiten Prompt", "Set as second")) { if let id = selection { model.setSecondPrompt(id) } }
                     .disabled(selection == nil)
                 Button(L("Bearbeiten…", "Edit…")) { if let id = selection ?? model.prompts.activePrompt?.id { openEditor(id) } }
                 Button(L("Neu", "New")) {
@@ -310,6 +355,9 @@ private struct PromptsTab: View {
                 Button(L("Löschen", "Delete"), role: .destructive) { if let id = selection { model.removePrompt(id) } }
                     .disabled(selection == nil || model.prompts.prompts.count <= 1)
             }
+            Text(L("Der aktive Prompt gilt für das Kürzel „Bereinigt“, der zweite für das Kürzel „Zweiter Prompt“. Soll ein Kürzel übersetzen, schreib die Zielsprache in seinen Prompt.",
+                   "The active prompt serves the “Cleaned” hotkey, the second one the “Second prompt” hotkey. To make a hotkey translate, name the target language in its prompt."))
+                .font(.caption).foregroundStyle(.secondary)
         }
         .onAppear { selection = model.prompts.activeId }
         .padding(.top, 4)
@@ -498,7 +546,7 @@ private struct GeneralTab: View {
     @State private var autostart = LoginItem.isEnabled
 
     var body: some View {
-        let version = VersionInfo.load(installDir: model.installDir)
+        let version = VersionInfo.load()
         Form {
             Section(L("Sprache", "Language")) {
                 Picker(L("App-Sprache", "App language"), selection: Binding(
@@ -543,11 +591,9 @@ private struct GeneralTab: View {
             Section(L("Version", "Version")) {
                 Text("App: v\(version.appVersion) (Build \(version.appBuild))")
                 Text("App-Commit: \(version.appCommit)")
-                // The App Store build ships without the backend scripts and must not
-                // point to another download or update channel (App Review 2.4.5).
+                // The App Store build must not point to another download or
+                // update channel (App Review 2.4.5).
                 #if !APPSTORE
-                Text(L("Scripts-Commit: ", "Scripts commit: ") + version.scriptCommit)
-                Text(L("Installiert: ", "Installed: ") + version.installedAt)
                 HStack {
                     Link(L("GitHub-Repository", "GitHub repository"),
                          destination: URL(string: "https://github.com/ProjectMakersDE/STTBar")!)

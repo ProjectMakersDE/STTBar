@@ -73,6 +73,40 @@ final class LLMClientTests: XCTestCase {
         XCTAssertEqual(obj["stream"] as? Bool, false)
     }
 
+    func testOpenRouterProviderOrderIsSentOnlyWhenSet() {
+        let plain = try! JSONSerialization.jsonObject(with: LLMClient.body(
+            provider: "openai", model: "m", prompt: "S", transcript: "U", temperature: 0, reasoning: "off")) as! [String: Any]
+        XCTAssertNil(plain["provider"])
+
+        let routed = try! JSONSerialization.jsonObject(with: LLMClient.body(
+            provider: "openai", model: "m", prompt: "S", transcript: "U", temperature: 0, reasoning: "off",
+            providerOrder: ["relace/fp4", "deepinfra"], allowFallbacks: false)) as! [String: Any]
+        let routing = routed["provider"] as! [String: Any]
+        XCTAssertEqual(routing["order"] as? [String], ["relace/fp4", "deepinfra"])
+        XCTAssertEqual(routing["allow_fallbacks"] as? Bool, false)
+    }
+
+    func testProviderOrderParsingAndHostCheck() {
+        XCTAssertEqual(LLMClient.parseProviderOrder(" relace/fp4 ,, deepinfra\n"), ["relace/fp4", "deepinfra"])
+        XCTAssertTrue(LLMClient.isOpenRouter(LLMClient.openRouterURL))
+        XCTAssertFalse(LLMClient.isOpenRouter("http://localhost:1234/v1/chat/completions"))
+        XCTAssertFalse(LLMClient.isOpenRouter("https://evil.example/openrouter.ai"))
+    }
+
+    func testRequestToOtherHostNeverCarriesProviderRouting() throws {
+        var config = makeConfig()
+        config.provider = "openai"
+        config.lmStudioURL = "http://localhost:1234/v1/chat/completions"
+        config.llmProviderOrder = "relace/fp4"
+        let req = try XCTUnwrap(LLMClient.makeRequest(transcript: "t", config: config, prompt: "SYS"))
+        let obj = try JSONSerialization.jsonObject(with: try XCTUnwrap(req.httpBody)) as! [String: Any]
+        XCTAssertNil(obj["provider"])
+        config.lmStudioURL = LLMClient.openRouterURL
+        let routed = try XCTUnwrap(LLMClient.makeRequest(transcript: "t", config: config, prompt: "SYS"))
+        let routedObj = try JSONSerialization.jsonObject(with: try XCTUnwrap(routed.httpBody)) as! [String: Any]
+        XCTAssertNotNil(routedObj["provider"])
+    }
+
     func testLMStudioBodyUsesInputField() {
         let data = LLMClient.body(provider: "lmstudio", model: "m", prompt: "SYS", transcript: "USR", temperature: 0, reasoning: "off")
         let obj = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
@@ -115,6 +149,14 @@ final class AudioRecorderTests: XCTestCase {
         XCTAssertTrue(AudioRecorder.isUsableInputFormat(sampleRate: 44_100, channelCount: 1))
     }
 
+    func testChannelSelectionClampsToTheDevice() {
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: 0, hardware: 4), 0)
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: 4, hardware: 4), 4)
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: 5, hardware: 4), 0)
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: 2, hardware: 1), 0)
+        XCTAssertEqual(AudioRecorder.effectiveChannel(requested: -1, hardware: 18), 0)
+    }
+
     func testNoAudioInputErrorExplainsItself() {
         let message = AudioRecorderError.noAudioInput.localizedDescription
         XCTAssertFalse(message.isEmpty)
@@ -147,11 +189,26 @@ final class WhisperModelManagerTests: XCTestCase {
 final class NativeBackendModeTests: XCTestCase {
     func testModeMapping() {
         XCTAssertTrue(NativeBackend.usesLLM(.full))
-        XCTAssertTrue(NativeBackend.usesLLM(.english))
+        XCTAssertTrue(NativeBackend.usesLLM(.second))
         XCTAssertFalse(NativeBackend.usesLLM(.raw))
-        XCTAssertEqual(NativeBackend.translateTarget(.english), "English")
-        XCTAssertNil(NativeBackend.translateTarget(.full))
-        XCTAssertNil(NativeBackend.translateTarget(.raw))
+    }
+
+    // Each LLM hotkey sends its own prompt, unchanged: the app adds nothing,
+    // a translation is whatever the prompt asks for.
+    func testEachLLMModeUsesItsOwnPrompt() throws {
+        var config = makeConfig(provider: "openai")
+        config.secondPromptBody = "SECOND"
+        XCTAssertEqual(config.prompt(for: .full), "SYS")
+        XCTAssertEqual(config.prompt(for: .second), "SECOND")
+        let request = try XCTUnwrap(LLMClient.makeRequest(transcript: "USR", config: config, prompt: config.prompt(for: .second)))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+        XCTAssertEqual(messages.map { $0["content"] }, ["SECOND", "USR"])
+    }
+
+    // Hotkey preferences and history entries were written with this raw value.
+    func testSecondModeKeepsItsStoredName() {
+        XCTAssertEqual(SttMode.second.rawValue, "english")
     }
 }
 

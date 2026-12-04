@@ -26,6 +26,10 @@ struct TranscriptionConfig {
     /// reads these two, so they default to the safe automatic behavior for the
     /// transcription-only call sites.
     var audioInputDevice: String = ""
+    /// 1-based channel of the input device; 0 = first two channels mixed.
+    var audioInputChannel: Int = 0
+    /// Seconds a Bluetooth microphone stays open after a recording; 0 = close at once.
+    var bluetoothWarmSeconds: Int = 0
     /// Keep Bluetooth headsets out of automatic input selection so they stay in
     /// high-quality playback mode while dictating.
     var avoidBluetoothMic: Bool = true
@@ -41,8 +45,16 @@ struct TranscriptionConfig {
     /// Bearer keys for hosted endpoints (see ApiKeyStore). Empty = no header.
     var whisperAPIKey: String = ""
     var llmAPIKey: String = ""
+    /// OpenRouter only: provider slugs in the order to try (STT_POSTPROCESS_PROVIDER_ORDER).
+    var llmProviderOrder: String = ""
+    /// OpenRouter only: allow other providers when the listed ones fail.
+    var llmProviderFallbacks: Bool = true
     var autoRawFallback: Bool = true
     var sensitiveMode: Bool = false
+    /// Body of the prompt the second LLM hotkey uses.
+    var secondPromptBody: String = ""
+
+    func prompt(for mode: SttMode) -> String { mode == .second ? secondPromptBody : promptBody }
 
     static let maxBeamSize = 8
 
@@ -91,6 +103,8 @@ struct TranscriptionConfig {
             source: model.transcriptionSource,
             localModel: model.localModel,
             audioInputDevice: model.audioInputDevice,
+            audioInputChannel: model.audioInputChannel,
+            bluetoothWarmSeconds: model.bluetoothWarmSeconds,
             avoidBluetoothMic: model.avoidBluetoothMic,
             whisperPrompt: model.whisperPrompt,
             vadFilter: model.vadFilter,
@@ -98,7 +112,10 @@ struct TranscriptionConfig {
             temperatureFallback: model.temperatureFallback,
             whisperAPIKey: model.whisperAPIKey,
             llmAPIKey: model.llmAPIKey,
+            llmProviderOrder: model.llmProviderOrder,
+            llmProviderFallbacks: model.llmProviderFallbacks,
             autoRawFallback: model.autoRawFallback,
-            sensitiveMode: AppSettings.shared.sensitiveMode)
+            sensitiveMode: AppSettings.shared.sensitiveMode,
+            secondPromptBody: model.prompts.secondPrompt?.body ?? "")
     }
 }

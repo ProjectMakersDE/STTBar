@@ -66,6 +66,19 @@ enum AudioDevices {
         return AudioInputDeviceInfo(id: id, name: name, transport: transport(of: id))
     }
 
+    /// Calls `handler` on the main queue whenever a device appears or disappears
+    /// (AirPods connecting, a USB interface being plugged in). The returned
+    /// closure removes the listener.
+    static func observeDeviceList(_ handler: @escaping () -> Void) -> () -> Void {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        let block: AudioObjectPropertyListenerBlock = { _, _ in handler() }
+        AudioObjectAddPropertyListenerBlock(systemObject, &address, DispatchQueue.main, block)
+        return { AudioObjectRemovePropertyListenerBlock(systemObject, &address, DispatchQueue.main, block) }
+    }
+
     // MARK: Property reads
 
     private static func deviceIDs() -> [AudioDeviceID] {
@@ -96,6 +109,8 @@ enum AudioDevices {
         let name = (value as String).trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? nil : name
     }
+
+    static func isBluetooth(_ id: AudioDeviceID) -> Bool { transport(of: id) == .bluetooth }
 
     private static func transport(of id: AudioDeviceID) -> AudioInputTransport {
         var address = AudioObjectPropertyAddress(
