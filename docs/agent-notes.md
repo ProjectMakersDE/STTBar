@@ -7,15 +7,17 @@ an optional LLM cleanup pass, and pastes the final text into the focused app.
 ## Main Paths
 
 - `macos-app/`: SwiftPM app target `STTBar`.
-- `stt-record.sh`, `stt-transcribe.sh`, `stt-postprocess.sh`,
-  `stt-global-mac.sh`, `stt-runtime.sh`: optional legacy shell tools. The native
-  app uses `Core/Transcription/` and does not execute these scripts.
-- `install.sh`: builds/installs `STTBar.app`, copies scripts to
-  `~/.local/share/stt`, and registers the LaunchAgent.
+- `install.sh`: builds and installs `STTBar.app` from the checkout and
+  registers the LaunchAgent. It never touches the app's container. The shell
+  tools of the first releases (`stt-*.sh`, `stt.zsh`, the Linux installer) were
+  removed in December 2026; `~/.local/share/stt` on a user's Mac is a leftover
+  of them that only `install.sh --uninstall` deletes.
+- `docker-compose.yml` and `.env.example`: the optional Whisper server for a
+  host with an NVIDIA GPU.
 - `macos-app/Tests/STTBarTests/`: native tests. Inject isolated settings,
   Keychain collaborators and runtime paths; never mutate user defaults, access
   actual microphone data, or paste into the focused app from tests.
-- `tests/`: optional shell tool tests.
+- `tests/`: tests of the build scripts.
 
 ## Local Development
 
@@ -73,10 +75,34 @@ only the generated artifact's build number. Semantic-release owns source
 versions and the changelog; do not edit them manually. Distribution availability
 and review notes must be checked in App Store Connect independently of the build.
 
-Current built-ins:
+Current built-ins, as two pairs (`DefaultPrompt.counterpartTitle`):
 
-- `Agent V4 (DE)`: German agent-ready cleanup.
-- `Agent V4 (EN output)`: cleanup plus English output.
+- `Diktat (DE)` / `Dictation (EN)`: general cleanup for mails, chats and
+  notes. `Diktat (DE)` is the active prompt of a fresh install.
+- `Agent (DE)` / `Agent (EN output)`: direct work requests for coding agents.
+
+The app-language switch moves an active built-in to its counterpart and
+leaves a prompt of the user's own active. A changed built-in replaces its
+predecessor only in stores where the predecessor is unedited
+(`PromptSeed.unmodifiedLegacy`, title plus SHA-256 of the shipped body); an
+edited copy stays and the new prompt is added next to it. When you change a
+built-in body, add the fingerprint of the body it replaces.
+
+## LLM pass never costs a dictation
+
+`NativeBackend` delivers the transcript whenever the LLM pass is missing.
+Without an enabled LLM both LLM modes insert the transcript silently. A
+failing LLM call is replaced by the transcript and reported as the warning
+event `llm_failed`, which the menu shows as the last problem. Only
+`STT_AUTO_RAW_FALLBACK=0` turns a failing LLM call into an error.
+
+## Two LLM hotkeys, two prompts
+
+`SttMode.full` sends the active prompt, `SttMode.second` the second prompt
+(`PromptStore.secondId`, default `Agent (EN output)`). The app appends
+nothing to a prompt: a translation is whatever the prompt asks for.
+`SttMode.second` keeps the raw value `english` from the time it only
+translated, because hotkey preferences and history entries store it.
 
 ## Releases
 
@@ -91,3 +117,9 @@ git commit -m "feat(prompts): add english agent prompt"
 git commit -m "fix(hud): soften waveform release"
 git commit -m "docs: refresh public readme"
 ```
+
+Native CI is manual on develop. Release tests/builds and explicitly requested
+native CI run only on the registered `daniel-macbook-native` ARM64 macOS runner
+on Daniel's current MacBook. Public pull requests never execute automatically
+on that Mac. Start its runner locally for an approved build and stop it after
+the job. There is no GitHub-hosted or Proxmox fallback.

@@ -23,9 +23,14 @@ struct PromptEditorView: View {
                 if promptId == model.prompts.activeId {
                     Label(L("Aktiver Prompt – wird live verwendet", "Active prompt – used live"), systemImage: "checkmark.circle.fill")
                         .font(.caption).foregroundStyle(.secondary)
+                } else if promptId == model.prompts.secondId {
+                    Label(L("Zweiter Prompt – wird live verwendet", "Second prompt – used live"), systemImage: "2.circle.fill")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(L("Auf Standard zurücksetzen", "Reset to default")) { body_ = DefaultPrompt.body }
+                if let builtIn = DefaultPrompt.builtInBody(forTitle: title) {
+                    Button(L("Auf Standard zurücksetzen", "Reset to default")) { body_ = builtIn }
+                }
                 Button(L("Speichern", "Save")) { model.updatePrompt(promptId, title: title, body: body_, note: note); note = "" }
                     .keyboardShortcut("s")
             }

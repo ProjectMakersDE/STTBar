@@ -227,9 +227,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateLastRunSummary() {
         guard let metric = StatusStore.readMetrics(limit: 1).first else { return }
-        let whisper = Double(metric.whisperMs ?? 0) / 1000
-        let llm = Double(metric.postprocessMs ?? 0) / 1000
-        menu.setLastRunSummary("Letzter Lauf: \(String(format: "%.1f", whisper))s Whisper, \(String(format: "%.1f", llm))s LLM")
+        func seconds(_ ms: Int) -> String { String(format: "%.1f s", Double(ms) / 1000) }
+        var summary = L("Letzter Lauf: ", "Last run: ") + seconds(metric.whisperMs ?? 0) + " " + L("Transkription", "transcription")
+        // Absent when the run had no LLM pass (raw mode, LLM off).
+        if let llm = metric.postprocessMs { summary += ", " + seconds(llm) + " LLM" }
+        menu.setLastRunSummary(summary)
     }
 }
 

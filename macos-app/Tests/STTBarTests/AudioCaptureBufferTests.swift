@@ -6,19 +6,15 @@ import XCTest
 /// unit only *reports*. A callback that delivers more frames than that has no
 /// room to land in, and used to be discarded without a trace.
 final class AudioCaptureBufferTests: XCTestCase {
-    private func makeSink(capacity: Int) throws -> CaptureSink {
-        let deviceFormat = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                                       sampleRate: 48000,
-                                                       channels: 1,
-                                                       interleaved: true))
+    private func makeSink(capacity: Int, channels: Int = 1, channel: Int = 0) throws -> CaptureSink {
         let targetFormat = try XCTUnwrap(AVAudioFormat(settings: AudioRecorder.targetSettings))
         let url = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("capture-sink-\(UUID().uuidString).wav")
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         let file = try AVAudioFile(forWriting: url, settings: AudioRecorder.targetSettings,
                                    commonFormat: .pcmFormatInt16, interleaved: true)
-        return try XCTUnwrap(CaptureSink(deviceFormat: deviceFormat, targetFormat: targetFormat,
-                                         file: file, maxFrames: capacity))
+        return try XCTUnwrap(CaptureSink(sampleRate: 48000, channelCount: channels, channel: channel,
+                                         targetFormat: targetFormat, file: file, maxFrames: capacity))
     }
 
     // MARK: Buffer capacity
@@ -58,5 +54,11 @@ final class AudioCaptureBufferTests: XCTestCase {
         let sink = try makeSink(capacity: 512)
         XCTAssertEqual(sink.dropped, 0)
         XCTAssertEqual(sink.callbacks, 0)
+    }
+
+    // MARK: Channel selection on a multi-input interface
+
+    func testSinkBuildsForAnInterfaceWithMoreThanTwoChannels() throws {
+        XCTAssertNoThrow(try makeSink(capacity: 512, channels: 18, channel: 5))
     }
 }

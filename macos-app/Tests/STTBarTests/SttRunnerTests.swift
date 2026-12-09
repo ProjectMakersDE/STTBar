@@ -89,12 +89,12 @@ final class SttRunnerTests: XCTestCase {
         let backend = MockBackend()
         let runner = SttRunner(backend: backend)
 
-        runner.trigger(mode: .english)
+        runner.trigger(mode: .second)
         XCTAssertTrue(runner.isRecording)
 
         runner.stopAndTranscribe()
 
-        XCTAssertEqual(backend.stoppedModes, [.english])
+        XCTAssertEqual(backend.stoppedModes, [.second])
         XCTAssertEqual(backend.cancelCount, 0)
         XCTAssertEqual(runner.state, .whisper)
     }
