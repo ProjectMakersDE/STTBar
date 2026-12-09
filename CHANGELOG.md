@@ -1,3 +1,22 @@
+## [1.9.0](https://github.com/ProjectMakersDE/STTBar/compare/v1.8.0...v1.9.0) (2026-12-09)
+
+### Features
+
+* **llm:** choose and order OpenRouter providers ([c2ccd19](https://github.com/ProjectMakersDE/STTBar/commit/c2ccd197fe423614d49bc80ab0385bf6bbdb96ad))
+* **prompts:** give the third hotkey a prompt of its own ([37d5c61](https://github.com/ProjectMakersDE/STTBar/commit/37d5c611cc36989e36a4e6022d0e1dccc3c59b7f))
+* **prompts:** ship general dictation prompts next to the agent prompts ([10d6a48](https://github.com/ProjectMakersDE/STTBar/commit/10d6a48ec202f610f0aba1d81b082586d0a403a5))
+
+### Bug Fixes
+
+* **audio:** choose the input channel of multi-input interfaces ([df9327d](https://github.com/ProjectMakersDE/STTBar/commit/df9327d53c1491849b51ff062efa792af99d49c4))
+* **audio:** record from AirPods and keep a Bluetooth mic ready ([6e39109](https://github.com/ProjectMakersDE/STTBar/commit/6e3910911747e492c20c6f881beb721ca0fd4a66))
+* **ci:** restrict native builds to the current MacBook ([3926332](https://github.com/ProjectMakersDE/STTBar/commit/39263320afa055299ce9d0cbfa1da9828a974ca7))
+* **docs:** describe the first start and align the shipped defaults ([52a1460](https://github.com/ProjectMakersDE/STTBar/commit/52a1460c6557ef871efeb005967e418d07126cad))
+* **docs:** normalize submission evidence whitespace [skip ci] ([d070f46](https://github.com/ProjectMakersDE/STTBar/commit/d070f4659df836cfc073aa9a2e1ad4deeca2529a))
+* **docs:** record App Store 1.8.0 submission [skip ci] ([2fc1c22](https://github.com/ProjectMakersDE/STTBar/commit/2fc1c22fd629920554a1d102e975b2018b6329c4))
+* **llm:** never lose a dictation to a missing or failing LLM ([e796854](https://github.com/ProjectMakersDE/STTBar/commit/e7968541355b7ece33273279fdf97379640705de))
+* remove the retired shell tools ([75e1ed4](https://github.com/ProjectMakersDE/STTBar/commit/75e1ed4640f1f7e464cc3f756dfa4df8e78f4619))
+
 ## [1.8.0](https://github.com/ProjectMakersDE/STTBar/compare/v1.7.0...v1.8.0) (2026-10-13)
 
 ### Features
