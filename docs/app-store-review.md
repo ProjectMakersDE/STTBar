@@ -1,5 +1,20 @@
 # App Store review
 
+## Version 1.9.0 (25), submitted 9 December 2026
+
+Built from the clean release tag `v1.9.0`, commit `300b08d`. Uploaded with
+`altool` and the API key on 9 December 2026, processed as `VALID` and
+submitted at 10:22 Europe/Berlin with status **Waiting for Review**.
+
+Submission: `771131a0-8c98-43a3-89ee-fb5ac8abe7fc`.
+Build: `b021e3c2-962a-4714-b8a4-bdabda89aff2`.
+Automatic publication after approval is retained. China mainland remains the
+only excluded storefront, with 174 storefronts available. Description lines
+about the third hotkey and the LLM fallback, release notes and review notes
+were updated for 1.9.0. Version 1.8.0 (24) was live when 1.9.0 was created.
+
+See [submission evidence](reports/2026-12-09-appstore-1.9.0/REPORT.md).
+
 ## Version 1.8.0 (24), submitted 14 October 2026
 
 Built from the clean release tag `v1.8.0`, commit

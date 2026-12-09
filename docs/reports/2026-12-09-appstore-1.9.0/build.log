@@ -1,0 +1,175 @@
+Fetching https://github.com/apple/swift-argument-parser.git from cache
+Fetching https://github.com/FluidInference/FluidAudio.git from cache
+Fetching https://github.com/argmaxinc/WhisperKit.git from cache
+Fetched https://github.com/apple/swift-argument-parser.git from cache (0.67s)
+Fetched https://github.com/FluidInference/FluidAudio.git from cache (0.68s)
+Fetched https://github.com/argmaxinc/WhisperKit.git from cache (0.69s)
+Computing version for https://github.com/FluidInference/FluidAudio.git
+Computed https://github.com/FluidInference/FluidAudio.git at 0.17.7 (1.36s)
+Computing version for https://github.com/argmaxinc/WhisperKit.git
+Computed https://github.com/argmaxinc/WhisperKit.git at 1.0.0 (0.61s)
+Computing version for https://github.com/apple/swift-argument-parser.git
+Computed https://github.com/apple/swift-argument-parser.git at 1.8.2 (0.52s)
+Creating working copy for https://github.com/FluidInference/FluidAudio.git
+Working copy of https://github.com/FluidInference/FluidAudio.git resolved at 0.17.7
+Creating working copy for https://github.com/apple/swift-argument-parser.git
+Working copy of https://github.com/apple/swift-argument-parser.git resolved at 1.8.2
+Creating working copy for https://github.com/argmaxinc/WhisperKit.git
+Working copy of https://github.com/argmaxinc/WhisperKit.git resolved at 1.0.0
+Fetching binary artifact https://github.com/FluidInference/text-processing-rs/releases/download/v0.3.1/NemoTextProcessing.xcframework.zip from cache
+Fetched https://github.com/FluidInference/text-processing-rs/releases/download/v0.3.1/NemoTextProcessing.xcframework.zip from cache (4.07s)
+Building for production...
+[Computing dependencies]
+[Provisioning 3 / 10]
+[Pre-planning 1 / 216]
+[Planning deferred tasks]
+[48 / 80]
+[49 / 80]
+[53 / 82] MachTaskSelfWrapper
+[62 / 95]
+[64 / 95]
+[74 / 148]
+[76 / 148]
+[77 / 148]
+[79 / 148]
+[85 / 148] FluidAudio
+[92 / 208]
+[96 / 208]
+[102 / 208]
+[103 / 208] FastClusterWrapper
+[105 / 208]
+[106 / 208]
+[107 / 208]
+[108 / 208]
+[116 / 208]
+[117 / 208]
+[118 / 208]
+[121 / 208]
+[122 / 208]
+[125 / 208]
+[126 / 208]
+[127 / 208]
+[132 / 208]
+[135 / 208]
+[136 / 208]
+[139 / 208]
+[141 / 208]
+[142 / 208]
+[144 / 208]
+[146 / 208]
+[147 / 208]
+[148 / 208]
+[149 / 208]
+[150 / 208]
+[158 / 208]
+[160 / 208]
+[161 / 208]
+[167 / 208]
+[174 / 208]
+[175 / 208]
+[177 / 208]
+[179 / 208]
+[181 / 208]
+[182 / 208]
+[183 / 208]
+[184 / 208] ArgmaxCore
+[191 / 209] WhisperKit
+[193 / 210] WhisperKit
+[199 / 210] FluidAudio
+[206 / 211] FluidAudio
+[206 / 211] STTBar-product
+[217 / 295]
+[219 / 295]
+[221 / 295]
+[230 / 295]
+[231 / 295]
+[233 / 295]
+[239 / 295]
+[241 / 295]
+[243 / 295]
+[247 / 295]
+[252 / 295]
+[254 / 295]
+[257 / 295]
+[258 / 295]
+[271 / 295]
+[274 / 295]
+[276 / 295]
+[278 / 295]
+[283 / 295]
+[288 / 295]
+[289 / 295]
+[291 / 295] STTBar-product
+/Users/simon-danielmarz/Documents/GitHub/STTBar/.claude/worktrees/appstore-1.9.0/macos-app/Sources/STTBar/Config/SettingsModel.swift:551:46: [1;33mwarning: [1;39m'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/implicit-strong-capture\ImplicitStrongCapture]8;;\]
+[0;36m547 |[0;0m     func loadApiKeysInBackground(completion: (() -> Void)? = nil) {
+[0;36m548 |[0;0m         let whisper = whisperURL, llm = lmStudioURL, reader = apiKeyReader
+[0;36m549 |[0;0m         DispatchQueue.global(qos: .userInitiated).async {
+    [0;36m|[0;0m                                                         |- [1;39mnote: [1;39m'self' implicitly strongly captured here[0;0m
+    [0;36m|[0;0m                                                         `- [1;39mnote: [1;39madd 'self' as a capture list item to silence[0;0m
+[0;36m550 |[0;0m             let whisperKey = reader(whisper), llmKey = reader(llm)
+[0;36m551 |[0;0m             DispatchQueue.main.async { [weak self] in
+    [0;36m|[0;0m                                              |- [1;33mwarning: [1;39m'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/implicit-strong-capture\ImplicitStrongCapture]8;;\]
+    [0;36m|[0;0m                                              `- [1;39mnote: [1;39mexplicitly assign the capture list item to silence[0;0m
+[0;36m552 |[0;0m                 guard let self else { return }
+[0;36m553 |[0;0m                 self.apiKeysLoaded = true
+
+/Users/simon-danielmarz/Documents/GitHub/STTBar/.claude/worktrees/appstore-1.9.0/macos-app/Sources/STTBar/Core/Transcription/NativeBackend.swift:164:17: [1;33mwarning: [1;39mcapture of 'self' with non-Sendable type 'NativeBackend?' in a '@Sendable' closure[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures\SendableClosureCaptures]8;;\]
+ [0;36m11 |[0;0m /// Lifecycle entry points run on the main thread; async work only captures its
+ [0;36m12 |[0;0m /// own run, so late cancellation/completion cannot touch a newer recording.
+ [0;36m13 |[0;0m final class NativeBackend: TranscriptionBackend {
+    [0;36m|[0;0m             `- [1;39mnote: [1;39mclass 'NativeBackend' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m14 |[0;0m     private struct Run {
+ [0;36m15 |[0;0m         let id = UUID()
+    [0;36m:[0;0m
+[0;36m162 |[0;0m             let finishedMetric = metric
+[0;36m163 |[0;0m             DispatchQueue.main.async { [weak self] in
+[0;36m164 |[0;0m                 self?.finish(run: run, result: result, metric: finishedMetric, completion: completion)
+    [0;36m|[0;0m                 `- [1;33mwarning: [1;39mcapture of 'self' with non-Sendable type 'NativeBackend?' in a '@Sendable' closure[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures\SendableClosureCaptures]8;;\]
+[0;36m165 |[0;0m             }
+[0;36m166 |[0;0m         }
+
+/Users/simon-danielmarz/Documents/GitHub/STTBar/.claude/worktrees/appstore-1.9.0/macos-app/Sources/STTBar/UI/OnboardingView.swift:15:17: [1;33mwarning: [1;39mcannot use generic class 'Autoconnect' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file[0;0m
+ [0;36m13 |[0;0m     /// Forces re-read of live permission/model status on a slow tick.
+ [0;36m14 |[0;0m     @State private var refreshTick = 0
+ [0;36m15 |[0;0m     private let tick = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+    [0;36m|[0;0m                 `- [1;33mwarning: [1;39mcannot use generic class 'Autoconnect' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file[0;0m
+ [0;36m16 |[0;0m 
+ [0;36m17 |[0;0m     var onFinish: () -> Void
+
+Combine.Publishers.Autoconnect:2:14: [1;39mnote: [1;39mgeneric class declared here[0;0m
+ [0;36m1 |[0;0m enum Publishers {
+ [0;36m2 |[0;0m public class Autoconnect<Upstream> : Publisher where Upstream : ConnectablePublisher {
+   [0;36m|[0;0m              `- [1;39mnote: [1;39mgeneric class declared here[0;0m
+ [0;36m3 |[0;0m     public typealias Output = Upstream.Output
+ [0;36m4 |[0;0m     public typealias Failure = Upstream.Failure
+
+/Users/simon-danielmarz/Documents/GitHub/STTBar/.claude/worktrees/appstore-1.9.0/macos-app/Sources/STTBar/UI/OnboardingView.swift:15:17: [1;33mwarning: [1;39mcannot use enum 'Publishers' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file[0;0m
+ [0;36m13 |[0;0m     /// Forces re-read of live permission/model status on a slow tick.
+ [0;36m14 |[0;0m     @State private var refreshTick = 0
+ [0;36m15 |[0;0m     private let tick = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+    [0;36m|[0;0m                 `- [1;33mwarning: [1;39mcannot use enum 'Publishers' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file[0;0m
+ [0;36m16 |[0;0m 
+ [0;36m17 |[0;0m     var onFinish: () -> Void
+
+Combine.Publishers:2:13: [1;39mnote: [1;39menum declared here[0;0m
+[0;36m1 |[0;0m @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+[0;36m2 |[0;0m public enum Publishers {
+  [0;36m|[0;0m             `- [1;39mnote: [1;39menum declared here[0;0m
+[0;36m3 |[0;0m }
+
+[#ImplicitStrongCapture]: <https://docs.swift.org/compiler/documentation/diagnostics/implicit-strong-capture>
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+[293 / 295] STTBar-product
+[294 / 295] STTBar-product
+Build complete! (179,88 Sek.)
+Built /Users/simon-danielmarz/Documents/GitHub/STTBar/dist-appstore/1.9.0-build25/STTBar.app (App Store variant, unsigned)
+/Users/simon-danielmarz/Documents/GitHub/STTBar/dist-appstore/1.9.0-build25/STTBar.app: replacing existing signature
+/Users/simon-danielmarz/Documents/GitHub/STTBar/dist-appstore/1.9.0-build25/STTBar.app: valid on disk
+/Users/simon-danielmarz/Documents/GitHub/STTBar/dist-appstore/1.9.0-build25/STTBar.app: satisfies its Designated Requirement
+productbuild: Adding component at /Users/simon-danielmarz/Documents/GitHub/STTBar/dist-appstore/1.9.0-build25/STTBar.app
+productbuild: Signing product with identity "3rd Party Mac Developer Installer: Simon-Daniel Marz (V7ZXN75Q2L)" from keychain /Users/simon-danielmarz/Library/Keychains/login.keychain-db
+productbuild: Adding certificate "Apple Worldwide Developer Relations Certification Authority"
+productbuild: Adding certificate "Apple Root CA"
+productbuild: Wrote product to /Users/simon-danielmarz/Documents/GitHub/STTBar/dist-appstore/1.9.0-build25/STTBar.pkg
+productbuild: Supported OS versions: [Min: 14.0, Before: None]
+Built /Users/simon-danielmarz/Documents/GitHub/STTBar/dist-appstore/1.9.0-build25/STTBar.pkg (version 1.9.0, build 25). Upload it with Transporter.
