@@ -69,6 +69,8 @@ it writes only when entries actually change.
 
 ## App Store
 
+The German and English product-page copy lives in `AppStore/metadata/`. Update `CFBundleLocalizations` in the bundle plist if the set of supported interface languages changes.
+
 `macos-app/build-appstore.sh` compiles with `APPSTORE`, embeds the supplied
 provisioning profile and signs the app and installer. `STT_BUILD_NUMBER` changes
 only the generated artifact's build number. Semantic-release owns source

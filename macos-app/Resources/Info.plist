@@ -8,6 +8,11 @@
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>de.projectmakers.sttbar</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>STTBar</string>
 	<key>CFBundlePackageType</key>
