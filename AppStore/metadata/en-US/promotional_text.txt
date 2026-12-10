@@ -1,0 +1,1 @@
+Dictate directly into emails, chats, and editors. On-device speech recognition works offline after the initial model download.

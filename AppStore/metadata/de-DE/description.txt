@@ -1,0 +1,18 @@
+Drücke ein Tastenkürzel, sprich und drücke es erneut. STTBar fügt den Text dort ein, wo dein Cursor steht. Die lokale Spracherkennung auf deinem Mac funktioniert nach dem Modelldownload offline. Drei Kürzel geben dir Zugriff auf Rohtext, bereinigten Text und einen zweiten eigenen Prompt.
+
+Was STTBar kann:
+• Drei Tastenkürzel: bereinigter Text, Rohtranskript und ein zweiter Prompt deiner Wahl, zum Beispiel eine Übersetzung in eine andere Sprache.
+• Lokale Spracherkennung mit Parakeet oder WhisperKit. Nach dem Modelldownload funktioniert die Erkennung offline. Lokale Modelle werden beim App-Start vorgeladen.
+• Alternativ ein Whisper-Server im eigenen Netzwerk oder im Internet, bei Bedarf mit API-Schlüssel.
+• Optionale Bereinigung mit einem Sprachmodell deiner Wahl: lokal, etwa mit LM Studio oder Ollama, oder über OpenRouter und andere OpenAI-kompatible Dienste. Es entfernt Füllwörter und strukturiert den Text. Ist kein Sprachmodell eingerichtet oder antwortet es nicht, fügt STTBar das Transkript unverändert ein. So geht kein Diktat verloren.
+• API-Schlüssel bleiben im macOS-Schlüsselbund und werden nur an den zugehörigen Server gesendet.
+• Ein kleines Overlay mit Wellenform zeigt Aufnahme, Transkription und Bereinigung an.
+• Wortersetzungen für Namen und Fachbegriffe.
+• Verlauf mit Datenschutzeinstellungen und ein sensibler Modus, der Diktate nicht speichert.
+• Deutsche oder englische Oberfläche.
+
+Kein Konto, kein Abo, keine Werbung. Aufnahmen und Texte verlassen deinen Mac nur, wenn du selbst einen Server oder Dienst einträgst.
+
+STTBar benötigt Zugriff auf das Mikrofon und die Bedienungshilfen. Der Zugriff auf die Bedienungshilfen dient dazu, den Text in die aktive App einzufügen.
+
+Erfordert macOS 14 und einen Mac mit Apple Silicon. Für die lokale Erkennung werden Modelldateien einmalig heruntergeladen. Das erste Herunterladen und Vorbereiten kann 1 bis 5 Minuten dauern.

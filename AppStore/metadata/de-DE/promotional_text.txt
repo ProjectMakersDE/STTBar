@@ -1,0 +1,1 @@
+Diktiere direkt in Mails, Chats und Editoren. Nach dem Modelldownload läuft die lokale Spracherkennung auch offline.
