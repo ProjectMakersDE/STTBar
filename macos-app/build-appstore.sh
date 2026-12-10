@@ -14,6 +14,8 @@
 #       identities found in the keychain
 #   STT_BUILD_NUMBER  CFBundleVersion for this upload; every upload needs a
 #       higher number than the one before
+#   STT_APPSTORE_MARKETING_VERSION  Optional App Store version for the package.
+#       The source bundle version remains managed by semantic-release.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROFILE="${1:?Usage: build-appstore.sh <profile.provisionprofile> [dest-dir]}"
@@ -24,6 +26,10 @@ BUNDLE_ID="de.projectmakers.sttbar"
 [[ -f "$PROFILE" ]] || { echo "ERROR: provisioning profile not found: $PROFILE" >&2; exit 1; }
 if [[ -n "${STT_BUILD_NUMBER:-}" && ! "$STT_BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
     echo "ERROR: STT_BUILD_NUMBER must be a positive integer." >&2
+    exit 1
+fi
+if [[ -n "${STT_APPSTORE_MARKETING_VERSION:-}" && ! "$STT_APPSTORE_MARKETING_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "ERROR: STT_APPSTORE_MARKETING_VERSION must be a three-part numeric version." >&2
     exit 1
 fi
 
@@ -47,6 +53,11 @@ fi
 
 rm -rf "$DEST"
 STT_APPSTORE=1 bash "$HERE/build-app.sh" "$DEST"
+
+if [[ -n "${STT_APPSTORE_MARKETING_VERSION:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $STT_APPSTORE_MARKETING_VERSION" "$APP/Contents/Info.plist"
+    sed -i '' "s/^version=.*/version=$STT_APPSTORE_MARKETING_VERSION/" "$APP/Contents/Resources/version.txt"
+fi
 
 if [[ -n "${STT_BUILD_NUMBER:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $STT_BUILD_NUMBER" "$APP/Contents/Info.plist"

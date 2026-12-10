@@ -73,8 +73,10 @@ The German and English product-page copy lives in `AppStore/metadata/`. Update `
 
 `macos-app/build-appstore.sh` compiles with `APPSTORE`, embeds the supplied
 provisioning profile and signs the app and installer. `STT_BUILD_NUMBER` changes
-only the generated artifact's build number. Semantic-release owns source
-versions and the changelog; do not edit them manually. Distribution availability
+only the generated artifact's build number. Use `STT_APPSTORE_MARKETING_VERSION`
+when the Mac App Store needs its own update version. It changes the generated
+bundle and the embedded build record. Semantic-release owns source versions and
+the changelog. Distribution availability
 and review notes must be checked in App Store Connect independently of the build.
 
 Current built-ins, as two pairs (`DefaultPrompt.counterpartTitle`):
